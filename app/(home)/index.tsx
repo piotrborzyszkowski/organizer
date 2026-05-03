@@ -228,6 +228,9 @@ function PlacesTab({ query, onQueryChange, places, itemsAtPlace }: PlacesTabProp
             autoCorrect={false}
             clearButtonMode="while-editing"
           />
+          {!query.trim() && places.length > 0 ? (
+            <Text style={styles.sectionLabel}>Recent</Text>
+          ) : null}
         </View>
       }
       ListEmptyComponent={

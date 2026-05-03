@@ -9,6 +9,7 @@ import {
   Modal,
   FlatList,
   Pressable,
+  Alert,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
@@ -50,23 +51,45 @@ export default function NewItemScreen() {
   }
 
   async function takePhoto() {
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') return;
-    const result = await ImagePicker.launchCameraAsync({
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.7,
-    });
-    if (!result.canceled && result.assets[0]) setPhotoUri(result.assets[0].uri);
+    try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Camera access denied', 'Allow camera access in Settings to take a photo.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+      });
+      if (!result.canceled && result.assets[0]) setPhotoUri(result.assets[0].uri);
+    } catch {
+      Alert.alert('Camera unavailable', 'Could not access the camera on this device.');
+    }
   }
 
-  async function handleSave() {
+  function handleSave() {
     const trimmedName = name.trim();
     if (!trimmedName) {
       setNameError('Enter an item name');
       return;
     }
     setNameError('');
+    if (!photoUri) {
+      Alert.alert(
+        'No photo added',
+        'A photo makes the item easier to recognise later. Continue without one?',
+        [
+          { text: 'Add photo', style: 'cancel' },
+          { text: 'Continue anyway', onPress: doSave },
+        ],
+      );
+      return;
+    }
+    doSave();
+  }
+
+  async function doSave() {
     setSaving(true);
     try {
       let savedPhotoUri: string | undefined;
@@ -80,7 +103,7 @@ export default function NewItemScreen() {
       }
 
       const item = await createItem({
-        name: trimmedName,
+        name: name.trim(),
         photoUri: savedPhotoUri,
         category: category.trim() || undefined,
         notes: notes.trim() || undefined,
