@@ -23,16 +23,17 @@ export default function RootLayout() {
           headerShadowVisible: false,
         }}
       >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(main)" options={{ headerShown: false }} />
         <Stack.Screen
           name="quick-save"
-          options={{ title: 'Save Location', presentation: 'modal' }}
+          options={{ title: 'Save location', presentation: 'modal' }}
         />
         <Stack.Screen
           name="new-place"
-          options={{ title: 'New Place', presentation: 'modal' }}
+          options={{ title: 'New place', presentation: 'modal' }}
         />
         <Stack.Screen name="item/[id]" options={{ title: '' }} />
+        <Stack.Screen name="place/[id]" options={{ title: '' }} />
       </Stack>
     </>
   );

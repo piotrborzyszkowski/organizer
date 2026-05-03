@@ -7,6 +7,7 @@ export interface RankableItem {
   currentPlaceName?: string;
   currentPlaceRoom?: string;
   currentPlaceNotes?: string;
+  currentPlaceId?: string;
   currentPlacePhotoUri?: string;
   latestPlacementAt?: number;
 }

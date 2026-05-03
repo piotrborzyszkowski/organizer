@@ -23,6 +23,7 @@ export function buildIndex(items: Item[], places: Place[], placements: Placement
       id: item.id,
       name: item.name,
       normalizedName: item.normalizedName,
+      currentPlaceId: place?.id,
       currentPlaceName: place?.name,
       currentPlaceRoom: place?.room,
       currentPlaceNotes: place?.notes,

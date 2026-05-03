@@ -18,15 +18,25 @@ import { normalizeText } from '../src/search/normalize';
 import { consumePendingNewPlace } from '../src/stores/pendingPlace';
 import { Button } from '../src/ui/Button';
 import { PlacePhoto } from '../src/ui/PlacePhoto';
-import { Toast } from '../src/ui/Toast';
+import { SaveConfirmation } from '../src/ui/SaveConfirmation';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
 
 export default function QuickSaveScreen() {
-  const rawParams = useLocalSearchParams<{ itemId?: string; itemName?: string }>();
-  const prefilledItemId = Array.isArray(rawParams.itemId) ? rawParams.itemId[0] : rawParams.itemId;
-  const prefilledItemName = Array.isArray(rawParams.itemName)
-    ? rawParams.itemName[0]
-    : rawParams.itemName;
+  const rawParams = useLocalSearchParams<{
+    itemId?: string;
+    itemName?: string;
+    placeId?: string;
+    placeName?: string;
+  }>();
+
+  function param(v: string | string[] | undefined): string | undefined {
+    return Array.isArray(v) ? v[0] : v;
+  }
+
+  const prefilledItemId = param(rawParams.itemId);
+  const prefilledItemName = param(rawParams.itemName);
+  const prefilledPlaceId = param(rawParams.placeId);
+  const prefilledPlaceName = param(rawParams.placeName);
 
   const { items, places, refresh } = useDataStore();
 
@@ -34,26 +44,24 @@ export default function QuickSaveScreen() {
   const [selectedItem, setSelectedItem] = useState<{ id: string; name: string } | null>(
     prefilledItemId ? { id: prefilledItemId, name: prefilledItemName ?? '' } : null,
   );
-  const [selectedPlace, setSelectedPlace] = useState<{ id: string; name: string } | null>(null);
+  const [selectedPlace, setSelectedPlace] = useState<{ id: string; name: string } | null>(
+    prefilledPlaceId ? { id: prefilledPlaceId, name: prefilledPlaceName ?? '' } : null,
+  );
   const [saving, setSaving] = useState(false);
-  const [toastVisible, setToastVisible] = useState(false);
-  const [toastMessage, setToastMessage] = useState('');
+  const [confirmVisible, setConfirmVisible] = useState(false);
   const lastPlacementId = useRef<string | null>(null);
+  const savedItemRef = useRef<{ id: string; name: string } | null>(null);
+  const savedPlaceRef = useRef<{ id: string; name: string } | null>(null);
   const itemInputRef = useRef<TextInput>(null);
 
   useEffect(() => {
-    if (!prefilledItemId) {
-      itemInputRef.current?.focus();
-    }
+    if (!prefilledItemId) itemInputRef.current?.focus();
   }, [prefilledItemId]);
 
-  // Pick up a newly-created place when returning from the New Place modal
   useFocusEffect(
     useCallback(() => {
       const pending = consumePendingNewPlace();
-      if (pending) {
-        setSelectedPlace(pending);
-      }
+      if (pending) setSelectedPlace(pending);
     }, []),
   );
 
@@ -77,7 +85,7 @@ export default function QuickSaveScreen() {
     [places],
   );
 
-  async function handleSelectItem(item: { id: string; name: string }) {
+  function handleSelectItem(item: { id: string; name: string }) {
     setSelectedItem(item);
     setItemQuery(item.name);
   }
@@ -97,9 +105,10 @@ export default function QuickSaveScreen() {
       const placement = await createPlacement(selectedItem.id, selectedPlace.id);
       await updatePlaceTimestamp(selectedPlace.id);
       lastPlacementId.current = placement.id;
+      savedItemRef.current = selectedItem;
+      savedPlaceRef.current = selectedPlace;
       await refresh();
-      setToastMessage(`Saved to ${selectedPlace.name}`);
-      setToastVisible(true);
+      setConfirmVisible(true);
     } finally {
       setSaving(false);
     }
@@ -107,10 +116,30 @@ export default function QuickSaveScreen() {
 
   async function handleUndo() {
     if (!lastPlacementId.current) return;
-    setToastVisible(false);
+    setConfirmVisible(false);
     await deletePlacement(lastPlacementId.current);
     lastPlacementId.current = null;
     await refresh();
+  }
+
+  function handleAddAnother() {
+    setConfirmVisible(false);
+    setSelectedItem(null);
+    setItemQuery('');
+    // Keep selectedPlace so the user can add more items to the same place
+    setTimeout(() => itemInputRef.current?.focus(), 100);
+  }
+
+  function handleViewItem() {
+    setConfirmVisible(false);
+    const itemId = savedItemRef.current?.id;
+    if (itemId) router.replace(`/item/${itemId}`);
+  }
+
+  function handleViewPlace() {
+    setConfirmVisible(false);
+    const placeId = savedPlaceRef.current?.id;
+    if (placeId) router.replace(`/place/${placeId}`);
   }
 
   return (
@@ -118,10 +147,7 @@ export default function QuickSaveScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-      >
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {/* Item selection */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>What item?</Text>
@@ -139,13 +165,13 @@ export default function QuickSaveScreen() {
             autoCorrect={false}
           />
 
-          {showCreateOption && (
+          {showCreateOption ? (
             <TouchableOpacity style={styles.createRow} onPress={handleCreateItem}>
               <Text style={styles.createText}>Create "{itemQuery.trim()}"</Text>
             </TouchableOpacity>
-          )}
+          ) : null}
 
-          {filteredItems.length > 0 && (
+          {filteredItems.length > 0 ? (
             <View style={styles.suggestions}>
               {filteredItems.map((item, idx) => (
                 <TouchableOpacity
@@ -160,28 +186,22 @@ export default function QuickSaveScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-          )}
+          ) : null}
         </View>
 
-        {/* Place selection — only shown once an item is chosen */}
-        {selectedItem && (
+        {/* Place selection */}
+        {selectedItem ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Where?</Text>
 
-            <TouchableOpacity
-              style={styles.newPlaceBtn}
-              onPress={() => router.push('/new-place')}
-            >
+            <TouchableOpacity style={styles.newPlaceBtn} onPress={() => router.push('/new-place')}>
               <Text style={styles.newPlaceBtnText}>+ New place</Text>
             </TouchableOpacity>
 
             {recentPlaces.map((place) => (
               <TouchableOpacity
                 key={place.id}
-                style={[
-                  styles.placeRow,
-                  selectedPlace?.id === place.id && styles.placeRowSelected,
-                ]}
+                style={[styles.placeRow, selectedPlace?.id === place.id && styles.placeRowSelected]}
                 onPress={() => setSelectedPlace({ id: place.id, name: place.name })}
               >
                 <PlacePhoto uri={place.photoUri} size={44} />
@@ -189,31 +209,35 @@ export default function QuickSaveScreen() {
                   <Text style={styles.placeName}>{place.name}</Text>
                   {place.room ? <Text style={styles.placeRoom}>{place.room}</Text> : null}
                 </View>
-                {selectedPlace?.id === place.id && (
+                {selectedPlace?.id === place.id ? (
                   <View style={styles.checkmark}>
                     <Text style={styles.checkmarkText}>✓</Text>
                   </View>
-                )}
+                ) : null}
               </TouchableOpacity>
             ))}
           </View>
-        )}
+        ) : null}
 
-        {selectedItem && (
+        {selectedItem ? (
           <Button
             label="Save location"
             onPress={handleSave}
             disabled={!selectedPlace}
             loading={saving}
           />
-        )}
+        ) : null}
       </ScrollView>
 
-      <Toast
-        message={toastMessage}
-        visible={toastVisible}
+      <SaveConfirmation
+        visible={confirmVisible}
+        placeName={savedPlaceRef.current?.name ?? ''}
+        placeId={savedPlaceRef.current?.id ?? ''}
+        itemId={savedItemRef.current?.id ?? ''}
+        onAddAnother={handleAddAnother}
+        onViewItem={handleViewItem}
+        onViewPlace={handleViewPlace}
         onUndo={handleUndo}
-        onDismiss={() => setToastVisible(false)}
       />
     </KeyboardAvoidingView>
   );
