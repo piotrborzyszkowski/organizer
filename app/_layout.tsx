@@ -38,6 +38,14 @@ export default function RootLayout() {
           name="edit-place"
           options={{ title: 'Edit place', presentation: 'modal' }}
         />
+        <Stack.Screen
+          name="new-item"
+          options={{ title: 'New item', presentation: 'modal' }}
+        />
+        <Stack.Screen
+          name="edit-item"
+          options={{ title: 'Edit item', presentation: 'modal' }}
+        />
       </Stack>
     </>
   );

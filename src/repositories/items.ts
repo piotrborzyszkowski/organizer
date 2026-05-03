@@ -5,6 +5,9 @@ export interface Item {
   id: string;
   name: string;
   normalizedName: string;
+  photoUri?: string;
+  category?: string;
+  notes?: string;
   createdAt: number;
 }
 
@@ -17,6 +20,9 @@ function rowToItem(row: Record<string, unknown>): Item {
     id: row.id as string,
     name: row.name as string,
     normalizedName: row.normalized_name as string,
+    photoUri: (row.photo_uri as string | null) ?? undefined,
+    category: (row.category as string | null) ?? undefined,
+    notes: (row.notes as string | null) ?? undefined,
     createdAt: row.created_at as number,
   };
 }
@@ -40,6 +46,46 @@ export async function findOrCreateItem(name: string): Promise<Item> {
   return { id, name: name.trim(), normalizedName: normalized, createdAt: now };
 }
 
+export async function createItem(data: {
+  name: string;
+  photoUri?: string;
+  category?: string;
+  notes?: string;
+}): Promise<Item> {
+  const db = await getDb();
+  const normalized = normalizeText(data.name);
+
+  const existing = await db.getFirstAsync<Record<string, unknown>>(
+    'SELECT * FROM items WHERE normalized_name = ?',
+    [normalized],
+  );
+  if (existing) return rowToItem(existing);
+
+  const id = generateId();
+  const now = Date.now();
+  await db.runAsync(
+    'INSERT INTO items (id, name, normalized_name, photo_uri, category, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [
+      id,
+      data.name.trim(),
+      normalized,
+      data.photoUri ?? null,
+      data.category?.trim() ?? null,
+      data.notes?.trim() ?? null,
+      now,
+    ],
+  );
+  return {
+    id,
+    name: data.name.trim(),
+    normalizedName: normalized,
+    photoUri: data.photoUri,
+    category: data.category?.trim(),
+    notes: data.notes?.trim(),
+    createdAt: now,
+  };
+}
+
 export async function listItems(): Promise<Item[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<Record<string, unknown>>(
@@ -56,6 +102,25 @@ export async function updateItemName(id: string, newName: string): Promise<void>
     normalized,
     id,
   ]);
+}
+
+export async function updateItem(
+  id: string,
+  data: { name: string; photoUri?: string | null; category?: string; notes?: string },
+): Promise<void> {
+  const db = await getDb();
+  const normalized = normalizeText(data.name.trim());
+  await db.runAsync(
+    'UPDATE items SET name = ?, normalized_name = ?, photo_uri = ?, category = ?, notes = ? WHERE id = ?',
+    [
+      data.name.trim(),
+      normalized,
+      data.photoUri ?? null,
+      data.category?.trim() ?? null,
+      data.notes?.trim() ?? null,
+      id,
+    ],
+  );
 }
 
 export async function getItemById(id: string): Promise<Item | null> {

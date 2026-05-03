@@ -4,11 +4,11 @@ import {
   Text,
   TextInput,
   StyleSheet,
-  ScrollView,
   TouchableOpacity,
   Image,
-  KeyboardAvoidingView,
-  Platform,
+  Modal,
+  FlatList,
+  Pressable,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
@@ -16,6 +16,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { updatePlace } from '../src/repositories/places';
 import { useDataStore } from '../src/stores/useDataStore';
 import { Button } from '../src/ui/Button';
+import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
+import { EntityCard } from '../src/ui/EntityCard';
+import { FormShell, Field } from '../src/ui/FormShell';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
 
 export default function EditPlaceScreen() {
@@ -25,14 +28,20 @@ export default function EditPlaceScreen() {
   const { places, refresh } = useDataStore();
   const place = places.find((p) => p.id === placeId);
 
+  const initialParent = place?.parentPlaceId
+    ? places.find((p) => p.id === place.parentPlaceId) ?? null
+    : null;
+
   const [name, setName] = useState(place?.name ?? '');
-  const [room, setRoom] = useState(place?.room ?? '');
+  const [nameError, setNameError] = useState('');
+  const [parentPlace, setParentPlace] = useState<{ id: string; name: string } | null>(
+    initialParent ? { id: initialParent.id, name: initialParent.name } : null,
+  );
   const [notes, setNotes] = useState(place?.notes ?? '');
   const [photoUri, setPhotoUri] = useState<string | null>(place?.photoUri ?? null);
   const [photoChanged, setPhotoChanged] = useState(false);
   const [saving, setSaving] = useState(false);
-
-  const canSave = name.trim().length > 0;
+  const [parentPicker, setParentPicker] = useState(false);
 
   if (!place) {
     return (
@@ -41,6 +50,9 @@ export default function EditPlaceScreen() {
       </View>
     );
   }
+
+  const otherPlaces = places.filter((p) => p.id !== place.id);
+  const recentOtherPlaces = [...otherPlaces].sort((a, b) => b.updatedAt - a.updatedAt);
 
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -72,7 +84,12 @@ export default function EditPlaceScreen() {
   }
 
   async function handleSave() {
-    if (!canSave) return;
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setNameError('Enter a place name');
+      return;
+    }
+    setNameError('');
     setSaving(true);
     try {
       let savedPhotoUri: string | undefined = photoUri ?? undefined;
@@ -86,10 +103,10 @@ export default function EditPlaceScreen() {
       }
 
       await updatePlace(place.id, {
-        name: name.trim(),
-        room: room.trim() || undefined,
+        name: trimmedName,
         notes: notes.trim() || undefined,
         photoUri: savedPhotoUri,
+        parentPlaceId: parentPlace?.id,
       });
 
       await refresh();
@@ -100,19 +117,17 @@ export default function EditPlaceScreen() {
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {/* Photo picker */}
-        <View style={styles.photoSection}>
-          {photoUri ? (
-            <TouchableOpacity onPress={pickFromLibrary} style={styles.photoWrapper}>
-              <Image source={{ uri: photoUri }} style={styles.photo} />
-              <Text style={styles.changePhotoText}>Tap to change</Text>
-            </TouchableOpacity>
-          ) : (
+    <FormShell>
+      {/* Photo */}
+      <View style={styles.photoSection}>
+        {photoUri ? (
+          <TouchableOpacity style={styles.photoWrapper} onPress={pickFromLibrary}>
+            <Image source={{ uri: photoUri }} style={styles.photo} />
+            <Text style={styles.changePhotoText}>Tap to change</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.photoEmpty}>
+            <NoPhotoPlaceholder size={100} />
             <View style={styles.photoButtons}>
               <TouchableOpacity style={styles.photoBtn} onPress={takePhoto}>
                 <Text style={styles.photoBtnText}>Take photo</Text>
@@ -121,66 +136,107 @@ export default function EditPlaceScreen() {
                 <Text style={styles.photoBtnText}>Choose photo</Text>
               </TouchableOpacity>
             </View>
-          )}
-        </View>
-
-        {/* Form */}
-        <View style={styles.form}>
-          <View style={styles.field}>
-            <Text style={styles.fieldLabel}>
-              Name <Text style={styles.required}>*</Text>
-            </Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. Kitchen drawer"
-              placeholderTextColor={colors.textTertiary}
-              value={name}
-              onChangeText={setName}
-              autoCapitalize="words"
-            />
           </View>
+        )}
+      </View>
 
-          <View style={styles.field}>
-            <Text style={styles.fieldLabel}>Room</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g. Kitchen"
-              placeholderTextColor={colors.textTertiary}
-              value={room}
-              onChangeText={setRoom}
-              autoCapitalize="words"
-            />
-          </View>
+      {/* Place name */}
+      <Field label="Place name" required error={nameError}>
+        <TextInput
+          style={[styles.input, nameError ? styles.inputError : null]}
+          placeholder="e.g. Kitchen drawer"
+          placeholderTextColor={colors.textTertiary}
+          value={name}
+          onChangeText={(t) => {
+            setName(t);
+            if (nameError) setNameError('');
+          }}
+          autoCapitalize="words"
+        />
+      </Field>
 
-          <View style={styles.field}>
-            <Text style={styles.fieldLabel}>Notes</Text>
-            <TextInput
-              style={[styles.input, styles.notesInput]}
-              placeholder="Any extra details…"
-              placeholderTextColor={colors.textTertiary}
-              value={notes}
-              onChangeText={setNotes}
-              multiline
-              numberOfLines={3}
-              textAlignVertical="top"
-            />
-          </View>
-        </View>
+      {/* Parent place */}
+      <Field label="Parent place">
+        <TouchableOpacity
+          style={styles.placeSelector}
+          onPress={() => setParentPicker(true)}
+          activeOpacity={0.7}
+        >
+          <Text
+            style={parentPlace ? styles.placeSelectorValue : styles.placeSelectorPlaceholder}
+          >
+            {parentPlace ? parentPlace.name : 'None (optional)'}
+          </Text>
+        </TouchableOpacity>
+      </Field>
 
-        <View style={styles.cta}>
-          <Button label="Save changes" onPress={handleSave} disabled={!canSave} loading={saving} />
-          <Button label="Cancel" onPress={() => router.back()} variant="ghost" />
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      {/* Notes */}
+      <Field label="Notes">
+        <TextInput
+          style={[styles.input, styles.notesInput]}
+          placeholder="Any extra details…"
+          placeholderTextColor={colors.textTertiary}
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          numberOfLines={3}
+          textAlignVertical="top"
+        />
+      </Field>
+
+      {/* CTA */}
+      <View style={styles.cta}>
+        <Button label="Save changes" onPress={handleSave} loading={saving} />
+        <Button label="Cancel" onPress={() => router.back()} variant="ghost" />
+      </View>
+
+      {/* Parent place picker modal */}
+      <Modal visible={parentPicker} transparent animationType="slide">
+        <Pressable style={styles.modalOverlay} onPress={() => setParentPicker(false)}>
+          <Pressable style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>Choose parent place</Text>
+            {recentOtherPlaces.length === 0 ? (
+              <Text style={styles.noPlacesText}>No other places available.</Text>
+            ) : (
+              <FlatList
+                data={recentOtherPlaces}
+                keyExtractor={(p) => p.id}
+                ListHeaderComponent={
+                  parentPlace ? (
+                    <TouchableOpacity
+                      style={styles.clearParent}
+                      onPress={() => {
+                        setParentPlace(null);
+                        setParentPicker(false);
+                      }}
+                    >
+                      <Text style={styles.clearParentText}>Clear (no parent)</Text>
+                    </TouchableOpacity>
+                  ) : null
+                }
+                renderItem={({ item: p }) => (
+                  <EntityCard
+                    title={p.name}
+                    subtitle={p.room}
+                    photoUri={p.photoUri}
+                    onPress={() => {
+                      setParentPlace({ id: p.id, name: p.name });
+                      setParentPicker(false);
+                    }}
+                  />
+                )}
+                style={styles.placeList}
+              />
+            )}
+            <Button label="Cancel" onPress={() => setParentPicker(false)} variant="ghost" />
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </FormShell>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
   center: {
     flex: 1,
     alignItems: 'center',
@@ -190,11 +246,6 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.textTertiary,
   },
-  scroll: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.lg,
-  },
   photoSection: {
     alignItems: 'center',
   },
@@ -203,14 +254,18 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   photo: {
-    width: 160,
-    height: 160,
+    width: 120,
+    height: 120,
     borderRadius: radius.md,
     resizeMode: 'cover',
   },
   changePhotoText: {
     ...typography.caption,
     color: colors.textSecondary,
+  },
+  photoEmpty: {
+    alignItems: 'center',
+    gap: spacing.md,
   },
   photoButtons: {
     flexDirection: 'row',
@@ -228,19 +283,6 @@ const styles = StyleSheet.create({
     ...typography.label,
     color: colors.textSecondary,
   },
-  form: {
-    gap: spacing.md,
-  },
-  field: {
-    gap: spacing.xs,
-  },
-  fieldLabel: {
-    ...typography.label,
-    color: colors.textSecondary,
-  },
-  required: {
-    color: colors.accent,
-  },
   input: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
@@ -251,10 +293,65 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  inputError: {
+    borderColor: '#D32F2F',
+  },
   notesInput: {
     minHeight: 80,
   },
+  placeSelector: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  placeSelectorValue: {
+    ...typography.body,
+    color: colors.textPrimary,
+  },
+  placeSelectorPlaceholder: {
+    ...typography.body,
+    color: colors.textTertiary,
+  },
   cta: {
     gap: spacing.sm,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'flex-end',
+  },
+  modalSheet: {
+    backgroundColor: colors.background,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    padding: spacing.lg,
+    paddingBottom: spacing.xxl,
+    gap: spacing.md,
+    maxHeight: '70%',
+  },
+  modalTitle: {
+    ...typography.h3,
+    color: colors.textPrimary,
+  },
+  noPlacesText: {
+    ...typography.body,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingVertical: spacing.lg,
+  },
+  placeList: {
+    flexGrow: 0,
+  },
+  clearParent: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.xs,
+  },
+  clearParentText: {
+    ...typography.label,
+    color: colors.textSecondary,
   },
 });

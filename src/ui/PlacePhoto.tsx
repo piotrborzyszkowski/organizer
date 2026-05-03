@@ -1,7 +1,7 @@
 import React from 'react';
-import { View, Image, StyleSheet } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors, radius } from '../theme/tokens';
+import { Image } from 'react-native';
+import { NoPhotoPlaceholder } from './NoPhotoPlaceholder';
+import { radius } from '../theme/tokens';
 
 interface PlacePhotoProps {
   uri?: string;
@@ -9,30 +9,14 @@ interface PlacePhotoProps {
   variant?: 'item' | 'place';
 }
 
-export function PlacePhoto({ uri, size = 56, variant = 'place' }: PlacePhotoProps) {
+export function PlacePhoto({ uri, size = 56 }: PlacePhotoProps) {
   if (uri) {
     return (
       <Image
         source={{ uri }}
-        style={{ width: size, height: size, borderRadius: radius.sm, resizeMode: 'cover' }}
+        style={{ width: size, height: size, borderRadius: radius.md, resizeMode: 'cover' }}
       />
     );
   }
-
-  const iconSize = Math.round(size * 0.45);
-  const iconName = variant === 'item' ? 'construct-outline' : 'file-tray-stacked-outline';
-
-  return (
-    <View style={[styles.placeholder, { width: size, height: size, borderRadius: radius.sm }]}>
-      <Ionicons name={iconName as any} size={iconSize} color={colors.textTertiary} />
-    </View>
-  );
+  return <NoPhotoPlaceholder size={size} />;
 }
-
-const styles = StyleSheet.create({
-  placeholder: {
-    backgroundColor: colors.surfaceElevated,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
