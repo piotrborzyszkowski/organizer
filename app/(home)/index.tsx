@@ -16,7 +16,6 @@ import type { Place } from '../../src/repositories/places';
 import type { RankableItem } from '../../src/search/rank';
 import { Card } from '../../src/ui/Card';
 import { PlacePhoto } from '../../src/ui/PlacePhoto';
-import { Button } from '../../src/ui/Button';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
 
@@ -154,7 +153,18 @@ function ItemsTab({ query, onQueryChange, items, showSearch, debouncedQuery }: I
             clearButtonMode="while-editing"
             returnKeyType="search"
           />
-          <Button label="Save item location" onPress={() => router.push('/quick-save')} />
+          <TouchableOpacity
+            style={styles.newItemRow}
+            onPress={() =>
+              router.push({
+                pathname: '/quick-save',
+                params: query.trim() ? { itemName: query.trim() } : {},
+              })
+            }
+            activeOpacity={0.7}
+          >
+            <Text style={styles.newItemText}>+ New item</Text>
+          </TouchableOpacity>
           {!showSearch && items.length > 0 ? (
             <Text style={styles.sectionLabel}>Recent</Text>
           ) : null}
@@ -218,7 +228,7 @@ function PlacesTab({ query, onQueryChange, places, itemsAtPlace }: PlacesTabProp
         <View style={styles.tabHeader}>
           <TextInput
             style={styles.searchInput}
-            placeholder="Search places…"
+            placeholder="What place are you looking for?"
             placeholderTextColor={colors.textTertiary}
             value={query}
             onChangeText={onQueryChange}
@@ -228,7 +238,12 @@ function PlacesTab({ query, onQueryChange, places, itemsAtPlace }: PlacesTabProp
           />
           <TouchableOpacity
             style={styles.newPlaceRow}
-            onPress={() => router.push('/new-place')}
+            onPress={() =>
+              router.push({
+                pathname: '/new-place',
+                params: query.trim() ? { defaultName: query.trim() } : {},
+              })
+            }
             activeOpacity={0.7}
           >
             <Text style={styles.newPlaceText}>+ New place</Text>
@@ -352,6 +367,19 @@ const styles = StyleSheet.create({
   placeTime: {
     ...typography.caption,
     color: colors.textTertiary,
+  },
+  newItemRow: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+  },
+  newItemText: {
+    ...typography.label,
+    color: colors.accent,
   },
   newPlaceRow: {
     paddingVertical: spacing.sm,

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { router, useLocalSearchParams, Stack } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { Button } from '../../src/ui/Button';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
@@ -31,7 +32,19 @@ export default function PlaceDetailScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: place.name }} />
+      <Stack.Screen
+        options={{
+          title: place.name,
+          headerRight: () => (
+            <TouchableOpacity
+              onPress={() => router.push({ pathname: '/edit-place', params: { id: place.id } })}
+              style={styles.headerBtn}
+            >
+              <Ionicons name="pencil-outline" size={20} color={colors.accent} />
+            </TouchableOpacity>
+          ),
+        }}
+      />
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
         {/* Place header */}
         {place.photoUri ? (
@@ -169,6 +182,10 @@ const styles = StyleSheet.create({
   itemTime: {
     ...typography.caption,
     color: colors.textTertiary,
+  },
+  headerBtn: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
   },
   chevron: {
     ...typography.h3,

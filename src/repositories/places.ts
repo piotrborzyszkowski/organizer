@@ -55,6 +55,17 @@ export async function updatePlaceTimestamp(id: string): Promise<void> {
   await db.runAsync('UPDATE places SET updated_at = ? WHERE id = ?', [Date.now(), id]);
 }
 
+export async function updatePlace(
+  id: string,
+  data: { name: string; room?: string; notes?: string; photoUri?: string },
+): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    'UPDATE places SET name = ?, room = ?, notes = ?, photo_uri = ?, updated_at = ? WHERE id = ?',
+    [data.name, data.room ?? null, data.notes ?? null, data.photoUri ?? null, Date.now(), id],
+  );
+}
+
 export async function listAllPlaces(): Promise<Place[]> {
   const db = await getDb();
   const rows = await db.getAllAsync<Record<string, unknown>>(

@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { createPlace } from '../src/repositories/places';
 import { useDataStore } from '../src/stores/useDataStore';
 import { setPendingNewPlace } from '../src/stores/pendingPlace';
@@ -20,8 +20,12 @@ import { Button } from '../src/ui/Button';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
 
 export default function NewPlaceScreen() {
+  const rawParams = useLocalSearchParams<{ defaultName?: string }>();
+  const defaultName = Array.isArray(rawParams.defaultName)
+    ? rawParams.defaultName[0]
+    : rawParams.defaultName;
   const { refresh } = useDataStore();
-  const [name, setName] = useState('');
+  const [name, setName] = useState(defaultName ?? '');
   const [room, setRoom] = useState('');
   const [notes, setNotes] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);

@@ -48,6 +48,16 @@ export async function listItems(): Promise<Item[]> {
   return rows.map(rowToItem);
 }
 
+export async function updateItemName(id: string, newName: string): Promise<void> {
+  const db = await getDb();
+  const normalized = normalizeText(newName.trim());
+  await db.runAsync('UPDATE items SET name = ?, normalized_name = ? WHERE id = ?', [
+    newName.trim(),
+    normalized,
+    id,
+  ]);
+}
+
 export async function getItemById(id: string): Promise<Item | null> {
   const db = await getDb();
   const row = await db.getFirstAsync<Record<string, unknown>>(

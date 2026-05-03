@@ -16,7 +16,7 @@ interface CardProps {
 export function Card({ itemName, placeName, placeRoom, photoUri, updatedAt, onPress }: CardProps) {
   return (
     <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.85}>
-      <PlacePhoto uri={photoUri} size={52} />
+      <PlacePhoto uri={photoUri} size={52} variant="item" />
       <View style={styles.content}>
         <Text style={styles.itemName} numberOfLines={1}>
           {itemName}
