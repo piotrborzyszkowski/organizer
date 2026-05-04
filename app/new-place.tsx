@@ -17,6 +17,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { createPlace } from '../src/repositories/places';
 import { useDataStore } from '../src/stores/useDataStore';
 import { setPendingNewPlace } from '../src/stores/pendingPlace';
+import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
 import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
 import { EntityCard } from '../src/ui/EntityCard';
@@ -114,6 +115,7 @@ export default function NewPlaceScreen() {
 
       setPendingNewPlace({ id: place.id, name: place.name });
       await refresh();
+      setPendingToast('Place saved');
       router.back();
     } finally {
       setSaving(false);

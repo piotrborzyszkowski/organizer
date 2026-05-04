@@ -4,9 +4,9 @@ import { colors, spacing, radius, typography } from '../theme/tokens';
 
 interface ToastProps {
   message: string;
-  onUndo: () => void;
   onDismiss: () => void;
   visible: boolean;
+  onUndo?: () => void;
 }
 
 export function Toast({ message, onUndo, onDismiss, visible }: ToastProps) {
@@ -29,9 +29,11 @@ export function Toast({ message, onUndo, onDismiss, visible }: ToastProps) {
       <Text style={styles.message} numberOfLines={1}>
         {message}
       </Text>
-      <TouchableOpacity onPress={onUndo} style={styles.undoBtn} hitSlop={8}>
-        <Text style={styles.undoText}>Undo</Text>
-      </TouchableOpacity>
+      {onUndo ? (
+        <TouchableOpacity onPress={onUndo} style={styles.undoBtn} hitSlop={8}>
+          <Text style={styles.undoText}>Undo</Text>
+        </TouchableOpacity>
+      ) : null}
     </Animated.View>
   );
 }
@@ -39,7 +41,7 @@ export function Toast({ message, onUndo, onDismiss, visible }: ToastProps) {
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
-    bottom: 100,
+    bottom: 90,
     left: spacing.lg,
     right: spacing.lg,
     backgroundColor: colors.textPrimary,

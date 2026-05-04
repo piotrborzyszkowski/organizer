@@ -18,6 +18,7 @@ import { createItem } from '../src/repositories/items';
 import { createPlacement } from '../src/repositories/placements';
 import { updatePlaceTimestamp } from '../src/repositories/places';
 import { useDataStore } from '../src/stores/useDataStore';
+import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
 import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
 import { EntityCard } from '../src/ui/EntityCard';
@@ -115,6 +116,7 @@ export default function NewItemScreen() {
       }
 
       await refresh();
+      setPendingToast('Item saved');
       router.back();
     } finally {
       setSaving(false);

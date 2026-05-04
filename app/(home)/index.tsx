@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,16 +7,18 @@ import {
   StyleSheet,
   SafeAreaView,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { search } from '../../src/search/index';
 import { normalizeText } from '../../src/search/normalize';
+import { consumePendingToast } from '../../src/stores/pendingToast';
 import type { Place } from '../../src/repositories/places';
 import type { RankableItem } from '../../src/search/rank';
 import { EntityCard } from '../../src/ui/EntityCard';
 import { SegmentedControl } from '../../src/ui/SegmentedControl';
 import { Button } from '../../src/ui/Button';
 import { EmptyState } from '../../src/ui/EmptyState';
+import { Toast } from '../../src/ui/Toast';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
 
@@ -29,6 +31,18 @@ export default function HomeScreen() {
   const [placeQuery, setPlaceQuery] = useState('');
   const [debouncedItemQuery, setDebouncedItemQuery] = useState('');
   const itemDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      const msg = consumePendingToast();
+      if (msg) {
+        setToastMessage(msg);
+        setToastVisible(true);
+      }
+    }, []),
+  );
 
   const tab: Tab = tabIndex === 0 ? 'items' : 'places';
   const { searchIndex, places } = useDataStore();
@@ -111,12 +125,15 @@ export default function HomeScreen() {
         {tab === 'items' ? (
           <Button label="Add item" onPress={() => router.push('/new-item')} />
         ) : (
-          <Button
-            label="Add place"
-            onPress={() => router.push('/new-place')}
-          />
+          <Button label="Add place" onPress={() => router.push('/new-place')} />
         )}
       </View>
+
+      <Toast
+        message={toastMessage}
+        visible={toastVisible}
+        onDismiss={() => setToastVisible(false)}
+      />
     </SafeAreaView>
   );
 }
