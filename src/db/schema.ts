@@ -23,3 +23,10 @@ export const SCHEMA_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_placements_item_saved ON placements(item_id, saved_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_items_normalized ON items(normalized_name)`,
 ];
+
+export const MIGRATION_STATEMENTS = [
+  `ALTER TABLE items ADD COLUMN photo_uri TEXT`,
+  `ALTER TABLE items ADD COLUMN category TEXT`,
+  `ALTER TABLE items ADD COLUMN notes TEXT`,
+  `ALTER TABLE places ADD COLUMN parent_place_id TEXT REFERENCES places(id)`,
+];

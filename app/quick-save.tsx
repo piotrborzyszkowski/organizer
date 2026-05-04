@@ -194,9 +194,7 @@ export default function QuickSaveScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Where?</Text>
 
-            <TouchableOpacity style={styles.newPlaceBtn} onPress={() => router.push('/new-place')}>
-              <Text style={styles.newPlaceBtnText}>+ New place</Text>
-            </TouchableOpacity>
+            <Button label="New place" onPress={() => router.push('/new-place')} variant="secondary" />
 
             {recentPlaces.map((place) => (
               <TouchableOpacity
@@ -300,19 +298,6 @@ const styles = StyleSheet.create({
   suggestionText: {
     ...typography.body,
     color: colors.textPrimary,
-  },
-  newPlaceBtn: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.accent,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-  },
-  newPlaceBtnText: {
-    ...typography.label,
-    color: colors.accent,
   },
   placeRow: {
     flexDirection: 'row',

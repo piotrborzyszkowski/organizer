@@ -1,9 +1,12 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Image } from 'react-native';
 import { router, useLocalSearchParams, Stack } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { Button } from '../../src/ui/Button';
+import { IconButton } from '../../src/ui/IconButton';
+import { NoPhotoPlaceholder } from '../../src/ui/NoPhotoPlaceholder';
+import { EntityCard } from '../../src/ui/EntityCard';
+import { EmptyState } from '../../src/ui/EmptyState';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
 
@@ -11,11 +14,13 @@ export default function PlaceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const placeId = Array.isArray(id) ? id[0] : id;
 
-  const { places, searchIndex, placements } = useDataStore();
+  const { places, searchIndex } = useDataStore();
 
   const place = places.find((p) => p.id === placeId);
+  const parentPlace = place?.parentPlaceId
+    ? places.find((p) => p.id === place.parentPlaceId)
+    : undefined;
 
-  // Items whose latest placement is this place, ordered by savedAt desc
   const itemsHere = React.useMemo(() => {
     return searchIndex
       .filter((item) => item.currentPlaceId === placeId)
@@ -36,24 +41,31 @@ export default function PlaceDetailScreen() {
         options={{
           title: place.name,
           headerRight: () => (
-            <TouchableOpacity
+            <IconButton
+              name="pencil-outline"
               onPress={() => router.push({ pathname: '/edit-place', params: { id: place.id } })}
-              style={styles.headerBtn}
-            >
-              <Ionicons name="pencil-outline" size={20} color={colors.accent} />
-            </TouchableOpacity>
+            />
           ),
         }}
       />
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        {/* Place header */}
-        {place.photoUri ? (
-          <Image source={{ uri: place.photoUri }} style={styles.photo} />
-        ) : null}
+        {/* Place photo */}
+        <View style={styles.photoSection}>
+          {place.photoUri ? (
+            <Image source={{ uri: place.photoUri }} style={styles.photo} />
+          ) : (
+            <NoPhotoPlaceholder size={120} />
+          )}
+        </View>
 
-        <View style={styles.placeHeader}>
+        {/* Place meta */}
+        <View style={styles.metaCard}>
           <Text style={styles.placeName}>{place.name}</Text>
-          {place.room ? <Text style={styles.placeRoom}>{place.room}</Text> : null}
+          {parentPlace ? (
+            <Text style={styles.placeParent}>in {parentPlace.name}</Text>
+          ) : place.room ? (
+            <Text style={styles.placeRoom}>{place.room}</Text>
+          ) : null}
           {place.notes ? <Text style={styles.placeNotes}>{place.notes}</Text> : null}
         </View>
 
@@ -78,27 +90,23 @@ export default function PlaceDetailScreen() {
           </Text>
 
           {itemsHere.length === 0 ? (
-            <Text style={styles.emptyText}>
-              Save an item to this place and it will appear here.
-            </Text>
+            <EmptyState
+              title=""
+              subtitle="Save an item to this place and it will appear here."
+            />
           ) : (
             itemsHere.map((item) => (
-              <TouchableOpacity
+              <EntityCard
                 key={item.id}
-                style={styles.itemRow}
+                title={item.name}
+                meta={
+                  item.latestPlacementAt
+                    ? `Saved ${formatRelativeTime(item.latestPlacementAt)}`
+                    : undefined
+                }
+                photoUri={item.currentPlacePhotoUri}
                 onPress={() => router.push(`/item/${item.id}`)}
-                activeOpacity={0.85}
-              >
-                <View style={styles.itemInfo}>
-                  <Text style={styles.itemName}>{item.name}</Text>
-                  {item.latestPlacementAt ? (
-                    <Text style={styles.itemTime}>
-                      Saved {formatRelativeTime(item.latestPlacementAt)}
-                    </Text>
-                  ) : null}
-                </View>
-                <Text style={styles.chevron}>›</Text>
-              </TouchableOpacity>
+              />
             ))
           )}
         </View>
@@ -113,6 +121,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   content: {
+    padding: spacing.lg,
     paddingBottom: spacing.xxl,
     gap: spacing.lg,
   },
@@ -125,18 +134,28 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.textTertiary,
   },
+  photoSection: {
+    alignItems: 'center',
+  },
   photo: {
-    width: '100%',
-    height: 220,
+    width: 120,
+    height: 120,
+    borderRadius: radius.md,
     resizeMode: 'cover',
   },
-  placeHeader: {
-    paddingHorizontal: spacing.lg,
+  metaCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing.md,
     gap: spacing.xs,
   },
   placeName: {
-    ...typography.h1,
+    ...typography.h2,
     color: colors.textPrimary,
+  },
+  placeParent: {
+    ...typography.body,
+    color: colors.textSecondary,
   },
   placeRoom: {
     ...typography.body,
@@ -148,48 +167,10 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   section: {
-    paddingHorizontal: spacing.lg,
     gap: spacing.sm,
   },
   sectionTitle: {
     ...typography.h3,
     color: colors.textPrimary,
-    marginBottom: spacing.xs,
-  },
-  emptyText: {
-    ...typography.bodySmall,
-    color: colors.textTertiary,
-    fontStyle: 'italic',
-  },
-  itemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.md,
-    gap: spacing.sm,
-  },
-  itemInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  itemName: {
-    ...typography.body,
-    color: colors.textPrimary,
-    fontWeight: '500',
-  },
-  itemTime: {
-    ...typography.caption,
-    color: colors.textTertiary,
-  },
-  headerBtn: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  chevron: {
-    ...typography.h3,
-    color: colors.border,
-    lineHeight: 22,
   },
 });

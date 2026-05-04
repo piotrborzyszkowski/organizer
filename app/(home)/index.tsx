@@ -1,33 +1,50 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useCallback } from 'react';
 import {
   View,
   Text,
   TextInput,
   FlatList,
   StyleSheet,
-  TouchableOpacity,
   SafeAreaView,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { search } from '../../src/search/index';
 import { normalizeText } from '../../src/search/normalize';
+import { consumePendingToast } from '../../src/stores/pendingToast';
 import type { Place } from '../../src/repositories/places';
 import type { RankableItem } from '../../src/search/rank';
-import { Card } from '../../src/ui/Card';
-import { PlacePhoto } from '../../src/ui/PlacePhoto';
+import { EntityCard } from '../../src/ui/EntityCard';
+import { SegmentedControl } from '../../src/ui/SegmentedControl';
+import { Button } from '../../src/ui/Button';
+import { EmptyState } from '../../src/ui/EmptyState';
+import { Toast } from '../../src/ui/Toast';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
 
 type Tab = 'items' | 'places';
+const TAB_OPTIONS = ['Items', 'Places'];
 
 export default function HomeScreen() {
-  const [tab, setTab] = useState<Tab>('items');
+  const [tabIndex, setTabIndex] = useState(0);
   const [itemQuery, setItemQuery] = useState('');
   const [placeQuery, setPlaceQuery] = useState('');
   const [debouncedItemQuery, setDebouncedItemQuery] = useState('');
   const itemDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
 
+  useFocusEffect(
+    useCallback(() => {
+      const msg = consumePendingToast();
+      if (msg) {
+        setToastMessage(msg);
+        setToastVisible(true);
+      }
+    }, []),
+  );
+
+  const tab: Tab = tabIndex === 0 ? 'items' : 'places';
   const { searchIndex, places } = useDataStore();
 
   function handleItemQueryChange(text: string) {
@@ -78,21 +95,13 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <View style={styles.tabBar}>
-        <TouchableOpacity
-          style={[styles.tab, tab === 'items' && styles.tabActive]}
-          onPress={() => setTab('items')}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.tabLabel, tab === 'items' && styles.tabLabelActive]}>Items</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, tab === 'places' && styles.tabActive]}
-          onPress={() => setTab('places')}
-          activeOpacity={0.7}
-        >
-          <Text style={[styles.tabLabel, tab === 'places' && styles.tabLabelActive]}>Places</Text>
-        </TouchableOpacity>
+      <View style={styles.header}>
+        <Text style={styles.appTitle}>Organizer</Text>
+        <SegmentedControl
+          options={TAB_OPTIONS}
+          selectedIndex={tabIndex}
+          onChange={setTabIndex}
+        />
       </View>
 
       {tab === 'items' ? (
@@ -111,6 +120,20 @@ export default function HomeScreen() {
           itemsAtPlace={itemsAtPlace}
         />
       )}
+
+      <View style={styles.footer}>
+        {tab === 'items' ? (
+          <Button label="Add item" onPress={() => router.push('/new-item')} />
+        ) : (
+          <Button label="Add place" onPress={() => router.push('/new-place')} />
+        )}
+      </View>
+
+      <Toast
+        message={toastMessage}
+        visible={toastVisible}
+        onDismiss={() => setToastVisible(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -131,20 +154,25 @@ function ItemsTab({ query, onQueryChange, items, showSearch, debouncedQuery }: I
       data={items}
       keyExtractor={(item) => item.id}
       renderItem={({ item }) => (
-        <Card
-          itemName={item.name}
-          placeName={item.currentPlaceName}
-          placeRoom={item.currentPlaceRoom}
+        <EntityCard
+          title={item.name}
+          subtitle={
+            item.currentPlaceName
+              ? item.currentPlaceRoom
+                ? `${item.currentPlaceName} · ${item.currentPlaceRoom}`
+                : item.currentPlaceName
+              : 'No location saved'
+          }
+          meta={item.latestPlacementAt ? formatRelativeTime(item.latestPlacementAt) : undefined}
           photoUri={item.currentPlacePhotoUri}
-          updatedAt={item.latestPlacementAt}
           onPress={() => router.push(`/item/${item.id}`)}
         />
       )}
       ListHeaderComponent={
-        <View style={styles.tabHeader}>
+        <View style={styles.listHeader}>
           <TextInput
             style={styles.searchInput}
-            placeholder="What item are you looking for?"
+            placeholder="Search items…"
             placeholderTextColor={colors.textTertiary}
             value={query}
             onChangeText={onQueryChange}
@@ -153,18 +181,6 @@ function ItemsTab({ query, onQueryChange, items, showSearch, debouncedQuery }: I
             clearButtonMode="while-editing"
             returnKeyType="search"
           />
-          <TouchableOpacity
-            style={styles.newItemRow}
-            onPress={() =>
-              router.push({
-                pathname: '/quick-save',
-                params: query.trim() ? { itemName: query.trim() } : {},
-              })
-            }
-            activeOpacity={0.7}
-          >
-            <Text style={styles.newItemText}>+ New item</Text>
-          </TouchableOpacity>
           {!showSearch && items.length > 0 ? (
             <Text style={styles.sectionLabel}>Recent</Text>
           ) : null}
@@ -172,11 +188,16 @@ function ItemsTab({ query, onQueryChange, items, showSearch, debouncedQuery }: I
       }
       ListEmptyComponent={
         showSearch ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>Nothing found for "{debouncedQuery}"</Text>
-            <Text style={styles.emptySubtext}>Try different words or save a new location.</Text>
-          </View>
-        ) : null
+          <EmptyState
+            title={`Nothing found for "${debouncedQuery}"`}
+            subtitle="Try different words or add a new item."
+          />
+        ) : (
+          <EmptyState
+            title="No items yet"
+            subtitle="Tap Add item to get started."
+          />
+        )
       }
       contentContainerStyle={styles.list}
       keyboardShouldPersistTaps="handled"
@@ -200,35 +221,23 @@ function PlacesTab({ query, onQueryChange, places, itemsAtPlace }: PlacesTabProp
       keyExtractor={(p) => p.id}
       renderItem={({ item: place }) => {
         const count = itemsAtPlace.get(place.id) ?? 0;
+        const countLabel =
+          count === 0 ? 'No items' : count === 1 ? '1 item' : `${count} items`;
         return (
-          <TouchableOpacity
-            style={styles.placeCard}
+          <EntityCard
+            title={place.name}
+            subtitle={place.room ?? undefined}
+            meta={countLabel}
+            photoUri={place.photoUri}
             onPress={() => router.push(`/place/${place.id}`)}
-            activeOpacity={0.85}
-          >
-            <PlacePhoto uri={place.photoUri} size={52} />
-            <View style={styles.placeInfo}>
-              <Text style={styles.placeName} numberOfLines={1}>
-                {place.name}
-              </Text>
-              {place.room ? (
-                <Text style={styles.placeRoom} numberOfLines={1}>
-                  {place.room}
-                </Text>
-              ) : null}
-              <Text style={styles.placeItemCount}>
-                {count === 0 ? 'No items' : count === 1 ? '1 item' : `${count} items`}
-              </Text>
-            </View>
-            <Text style={styles.placeTime}>{formatRelativeTime(place.updatedAt)}</Text>
-          </TouchableOpacity>
+          />
         );
       }}
       ListHeaderComponent={
-        <View style={styles.tabHeader}>
+        <View style={styles.listHeader}>
           <TextInput
             style={styles.searchInput}
-            placeholder="What place are you looking for?"
+            placeholder="Search places…"
             placeholderTextColor={colors.textTertiary}
             value={query}
             onChangeText={onQueryChange}
@@ -236,29 +245,16 @@ function PlacesTab({ query, onQueryChange, places, itemsAtPlace }: PlacesTabProp
             autoCorrect={false}
             clearButtonMode="while-editing"
           />
-          <TouchableOpacity
-            style={styles.newPlaceRow}
-            onPress={() =>
-              router.push({
-                pathname: '/new-place',
-                params: query.trim() ? { defaultName: query.trim() } : {},
-              })
-            }
-            activeOpacity={0.7}
-          >
-            <Text style={styles.newPlaceText}>+ New place</Text>
-          </TouchableOpacity>
+          {!query.trim() && places.length > 0 ? (
+            <Text style={styles.sectionLabel}>Recent</Text>
+          ) : null}
         </View>
       }
       ListEmptyComponent={
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyText}>
-            {query.trim() ? `No places matching "${query}"` : 'No places yet'}
-          </Text>
-          <Text style={styles.emptySubtext}>
-            {query.trim() ? 'Try a different name.' : 'Add your first place above.'}
-          </Text>
-        </View>
+        <EmptyState
+          title={query.trim() ? `No places matching "${query}"` : 'No places yet'}
+          subtitle={query.trim() ? 'Try a different name.' : 'Tap Add place to get started.'}
+        />
       }
       contentContainerStyle={styles.list}
       keyboardShouldPersistTaps="handled"
@@ -273,32 +269,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  tabBar: {
-    flexDirection: 'row',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+  header: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
+    gap: spacing.md,
     backgroundColor: colors.background,
   },
-  tab: {
-    flex: 1,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
-    borderBottomWidth: 2,
-    borderBottomColor: 'transparent',
+  appTitle: {
+    ...typography.h1,
+    color: colors.textPrimary,
   },
-  tabActive: {
-    borderBottomColor: colors.accent,
-  },
-  tabLabel: {
-    ...typography.label,
-    color: colors.textSecondary,
-  },
-  tabLabelActive: {
-    color: colors.accent,
-    fontWeight: '600',
-  },
-  tabHeader: {
-    gap: spacing.md,
+  listHeader: {
+    gap: spacing.sm,
     paddingBottom: spacing.sm,
   },
   searchInput: {
@@ -316,82 +299,17 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
-    marginTop: spacing.xs,
   },
   list: {
     padding: spacing.lg,
-    paddingBottom: spacing.xxl,
+    paddingBottom: spacing.md,
   },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: spacing.xxl,
-    gap: spacing.sm,
-  },
-  emptyText: {
-    ...typography.body,
-    color: colors.textPrimary,
-    textAlign: 'center',
-  },
-  emptySubtext: {
-    ...typography.bodySmall,
-    color: colors.textSecondary,
-    textAlign: 'center',
-  },
-  placeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-    gap: spacing.md,
-  },
-  placeInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  placeName: {
-    ...typography.body,
-    color: colors.textPrimary,
-    fontWeight: '500',
-  },
-  placeRoom: {
-    ...typography.bodySmall,
-    color: colors.textSecondary,
-  },
-  placeItemCount: {
-    ...typography.caption,
-    color: colors.textTertiary,
-    marginTop: 2,
-  },
-  placeTime: {
-    ...typography.caption,
-    color: colors.textTertiary,
-  },
-  newItemRow: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.accent,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-  },
-  newItemText: {
-    ...typography.label,
-    color: colors.accent,
-  },
-  newPlaceRow: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.accent,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-  },
-  newPlaceText: {
-    ...typography.label,
-    color: colors.accent,
+  footer: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.lg,
+    backgroundColor: colors.background,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
 });

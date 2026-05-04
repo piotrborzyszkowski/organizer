@@ -6,6 +6,7 @@ export interface Place {
   room?: string;
   notes?: string;
   photoUri?: string;
+  parentPlaceId?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -21,6 +22,7 @@ function rowToPlace(row: Record<string, unknown>): Place {
     room: (row.room as string | null) ?? undefined,
     notes: (row.notes as string | null) ?? undefined,
     photoUri: (row.photo_uri as string | null) ?? undefined,
+    parentPlaceId: (row.parent_place_id as string | null) ?? undefined,
     createdAt: row.created_at as number,
     updatedAt: row.updated_at as number,
   };
@@ -31,13 +33,23 @@ export async function createPlace(data: {
   room?: string;
   notes?: string;
   photoUri?: string;
+  parentPlaceId?: string;
 }): Promise<Place> {
   const db = await getDb();
   const id = generateId();
   const now = Date.now();
   await db.runAsync(
-    'INSERT INTO places (id, name, room, notes, photo_uri, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    [id, data.name, data.room ?? null, data.notes ?? null, data.photoUri ?? null, now, now],
+    'INSERT INTO places (id, name, room, notes, photo_uri, parent_place_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      id,
+      data.name,
+      data.room ?? null,
+      data.notes ?? null,
+      data.photoUri ?? null,
+      data.parentPlaceId ?? null,
+      now,
+      now,
+    ],
   );
   return {
     id,
@@ -45,6 +57,7 @@ export async function createPlace(data: {
     room: data.room,
     notes: data.notes,
     photoUri: data.photoUri,
+    parentPlaceId: data.parentPlaceId,
     createdAt: now,
     updatedAt: now,
   };
@@ -57,12 +70,26 @@ export async function updatePlaceTimestamp(id: string): Promise<void> {
 
 export async function updatePlace(
   id: string,
-  data: { name: string; room?: string; notes?: string; photoUri?: string },
+  data: {
+    name: string;
+    room?: string;
+    notes?: string;
+    photoUri?: string;
+    parentPlaceId?: string;
+  },
 ): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    'UPDATE places SET name = ?, room = ?, notes = ?, photo_uri = ?, updated_at = ? WHERE id = ?',
-    [data.name, data.room ?? null, data.notes ?? null, data.photoUri ?? null, Date.now(), id],
+    'UPDATE places SET name = ?, room = ?, notes = ?, photo_uri = ?, parent_place_id = ?, updated_at = ? WHERE id = ?',
+    [
+      data.name,
+      data.room ?? null,
+      data.notes ?? null,
+      data.photoUri ?? null,
+      data.parentPlaceId ?? null,
+      Date.now(),
+      id,
+    ],
   );
 }
 

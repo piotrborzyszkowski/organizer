@@ -23,7 +23,7 @@ export default function RootLayout() {
           headerShadowVisible: false,
         }}
       >
-        <Stack.Screen name="(home)" options={{ headerShown: false }} />
+        <Stack.Screen name="(home)" options={{ headerShown: false, title: 'Organizer' }} />
         <Stack.Screen
           name="quick-save"
           options={{ title: 'Save location', presentation: 'modal' }}
@@ -37,6 +37,14 @@ export default function RootLayout() {
         <Stack.Screen
           name="edit-place"
           options={{ title: 'Edit place', presentation: 'modal' }}
+        />
+        <Stack.Screen
+          name="new-item"
+          options={{ title: 'New item', presentation: 'modal' }}
+        />
+        <Stack.Screen
+          name="edit-item"
+          options={{ title: 'Edit item', presentation: 'modal' }}
         />
       </Stack>
     </>
