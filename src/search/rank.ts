@@ -4,6 +4,7 @@ export interface RankableItem {
   id: string;
   name: string;
   normalizedName: string;
+  photoUri?: string;
   currentPlaceName?: string;
   currentPlaceParentName?: string;
   currentPlaceRoom?: string;

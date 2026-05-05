@@ -25,6 +25,7 @@ export function buildIndex(items: Item[], places: Place[], placements: Placement
       id: item.id,
       name: item.name,
       normalizedName: item.normalizedName,
+      photoUri: item.photoUri ?? undefined,
       currentPlaceId: place?.id,
       currentPlaceName: place?.name,
       currentPlaceParentName: parentPlace?.name,
