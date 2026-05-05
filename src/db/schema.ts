@@ -29,4 +29,6 @@ export const MIGRATION_STATEMENTS = [
   `ALTER TABLE items ADD COLUMN category TEXT`,
   `ALTER TABLE items ADD COLUMN notes TEXT`,
   `ALTER TABLE places ADD COLUMN parent_place_id TEXT REFERENCES places(id)`,
+  `ALTER TABLE places ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0`,
+  `ALTER TABLE places ADD COLUMN last_used_at INTEGER`,
 ];

@@ -10,6 +10,7 @@ interface EntityCardProps {
   photoUri?: string;
   thumbnailSize?: number;
   onPress: () => void;
+  onLongPress?: () => void;
 }
 
 export function EntityCard({
@@ -19,9 +20,10 @@ export function EntityCard({
   photoUri,
   thumbnailSize = 52,
   onPress,
+  onLongPress,
 }: EntityCardProps) {
   return (
-    <TouchableOpacity style={styles.card} onPress={onPress} activeOpacity={0.85}>
+    <TouchableOpacity style={styles.card} onPress={onPress} onLongPress={onLongPress} activeOpacity={0.85}>
       {photoUri ? (
         <Image
           source={{ uri: photoUri }}

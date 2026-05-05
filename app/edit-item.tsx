@@ -96,7 +96,7 @@ export default function EditItemScreen() {
         savedPhotoUri = destPath;
       }
 
-      await updateItem(item.id, {
+      await updateItem(item!.id, {
         name: trimmedName,
         photoUri: savedPhotoUri,
         category: category.trim() || undefined,

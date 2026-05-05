@@ -1,4 +1,5 @@
 import { getDb } from '../db/client';
+import { syncPlaceToFts } from '../db/fts';
 
 export interface Place {
   id: string;
@@ -7,6 +8,8 @@ export interface Place {
   notes?: string;
   photoUri?: string;
   parentPlaceId?: string;
+  isFavorite: boolean;
+  lastUsedAt?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -23,6 +26,8 @@ function rowToPlace(row: Record<string, unknown>): Place {
     notes: (row.notes as string | null) ?? undefined,
     photoUri: (row.photo_uri as string | null) ?? undefined,
     parentPlaceId: (row.parent_place_id as string | null) ?? undefined,
+    isFavorite: (row.is_favorite as number) === 1,
+    lastUsedAt: (row.last_used_at as number | null) ?? undefined,
     createdAt: row.created_at as number,
     updatedAt: row.updated_at as number,
   };
@@ -39,7 +44,7 @@ export async function createPlace(data: {
   const id = generateId();
   const now = Date.now();
   await db.runAsync(
-    'INSERT INTO places (id, name, room, notes, photo_uri, parent_place_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO places (id, name, room, notes, photo_uri, parent_place_id, is_favorite, last_used_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, NULL, ?, ?)',
     [
       id,
       data.name,
@@ -51,21 +56,36 @@ export async function createPlace(data: {
       now,
     ],
   );
-  return {
+  const place: Place = {
     id,
     name: data.name,
     room: data.room,
     notes: data.notes,
     photoUri: data.photoUri,
     parentPlaceId: data.parentPlaceId,
+    isFavorite: false,
     createdAt: now,
     updatedAt: now,
   };
+  await syncPlaceToFts(place);
+  return place;
 }
 
 export async function updatePlaceTimestamp(id: string): Promise<void> {
   const db = await getDb();
-  await db.runAsync('UPDATE places SET updated_at = ? WHERE id = ?', [Date.now(), id]);
+  const now = Date.now();
+  await db.runAsync('UPDATE places SET updated_at = ?, last_used_at = ? WHERE id = ?', [now, now, id]);
+}
+
+export async function markPlaceUsed(id: string): Promise<void> {
+  const db = await getDb();
+  const now = Date.now();
+  await db.runAsync('UPDATE places SET last_used_at = ? WHERE id = ?', [now, id]);
+}
+
+export async function togglePlaceFavorite(id: string, isFavorite: boolean): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE places SET is_favorite = ? WHERE id = ?', [isFavorite ? 1 : 0, id]);
 }
 
 export async function updatePlace(
@@ -91,6 +111,7 @@ export async function updatePlace(
       id,
     ],
   );
+  await syncPlaceToFts({ id, name: data.name, room: data.room, notes: data.notes });
 }
 
 export async function listAllPlaces(): Promise<Place[]> {
@@ -108,4 +129,17 @@ export async function getPlaceById(id: string): Promise<Place | null> {
     [id],
   );
   return row ? rowToPlace(row) : null;
+}
+
+/** Returns the ancestor chain from root down to (but not including) placeId. */
+export function getAncestors(placeId: string, placesById: Map<string, Place>): Place[] {
+  const ancestors: Place[] = [];
+  let current = placesById.get(placeId);
+  while (current?.parentPlaceId) {
+    const parent = placesById.get(current.parentPlaceId);
+    if (!parent) break;
+    ancestors.unshift(parent);
+    current = parent;
+  }
+  return ancestors;
 }

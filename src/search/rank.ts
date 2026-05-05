@@ -5,6 +5,7 @@ export interface RankableItem {
   name: string;
   normalizedName: string;
   currentPlaceName?: string;
+  currentPlaceParentName?: string;
   currentPlaceRoom?: string;
   currentPlaceNotes?: string;
   currentPlaceId?: string;
