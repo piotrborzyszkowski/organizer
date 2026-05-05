@@ -73,19 +73,20 @@ export default function HomeScreen() {
   const tab: Tab = tabIndex === 0 ? 'items' : tabIndex === 1 ? 'places' : 'in_hand';
   const { searchIndex, places, items, refresh, inHandMap } = useDataStore();
 
-  // Default landing: if in-hand items exist and no tab was manually chosen, land on In Hand
-  const hasInHand = inHandMap.size > 0;
-  const [tabManuallySet, setTabManuallySet] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (!tabManuallySet && hasInHand) {
+  // On cold start only: land on In Hand if items are already in hand.
+  // A ref prevents this from re-triggering on subsequent focus events.
+  const initialTabDetermined = React.useRef(false);
+  const { isLoading } = useDataStore();
+  React.useEffect(() => {
+    if (!initialTabDetermined.current && !isLoading) {
+      initialTabDetermined.current = true;
+      if (inHandMap.size > 0) {
         setTabIndex(2);
       }
-    }, [hasInHand, tabManuallySet]),
-  );
+    }
+  }, [isLoading, inHandMap]);
 
   function handleTabChange(index: number) {
-    setTabManuallySet(true);
     setTabIndex(index);
     setSelectedIds(new Set());
   }
