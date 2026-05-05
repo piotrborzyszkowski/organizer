@@ -119,6 +119,10 @@ export default function HomeScreen() {
 
   async function handleReturn(movement: Movement, itemName: string) {
     const result = await returnToRemembered(movement.itemId);
+    if (result.resolvedPlaceId) {
+      await createPlacement(movement.itemId, result.resolvedPlaceId);
+      await markPlaceUsed(result.resolvedPlaceId);
+    }
     await refresh();
     const targetPlace = placesById.get(result.resolvedPlaceId ?? '');
     const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : 'its place';
@@ -132,6 +136,8 @@ export default function HomeScreen() {
     if (!placeElsewhereItemId) return;
     setMovePickerVisible(false);
     const result = await placeElsewhere(placeElsewhereItemId, newPlace.id);
+    await createPlacement(placeElsewhereItemId, newPlace.id);
+    await markPlaceUsed(newPlace.id);
     setPlaceElsewhereItemId(null);
     await refresh();
     const targetPlace = placesById.get(newPlace.id);
@@ -508,7 +514,7 @@ function ItemsTab({
             <EntityGridCard
               title={item.name}
               subtitle={itemSubtitle(item)}
-              photoUri={item.currentPlacePhotoUri}
+              photoUri={item.photoUri ?? item.currentPlacePhotoUri}
               onPress={() => selectionMode ? onToggleSelect(item.id) : router.push(`/item/${item.id}`)}
             />
           </View>
@@ -532,7 +538,7 @@ function ItemsTab({
             title={item.name}
             subtitle={itemSubtitle(item)}
             meta={item.latestPlacementAt ? formatRelativeTime(item.latestPlacementAt) : undefined}
-            photoUri={item.currentPlacePhotoUri}
+            photoUri={item.photoUri ?? item.currentPlacePhotoUri}
             onPress={() => selectionMode ? onToggleSelect(item.id) : router.push(`/item/${item.id}`)}
             onLongPress={() => onLongPress(item.id)}
           />

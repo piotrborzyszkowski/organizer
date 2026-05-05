@@ -13,7 +13,8 @@ import {
 import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useDataStore } from '../../src/stores/useDataStore';
-import { togglePlaceFavorite } from '../../src/repositories/places';
+import { togglePlaceFavorite, markPlaceUsed } from '../../src/repositories/places';
+import { createPlacement } from '../../src/repositories/placements';
 import {
   take,
   takeMany,
@@ -128,6 +129,10 @@ export default function PlaceDetailScreen() {
 
   async function handleReturnFromHere(movement: Movement, itemName: string) {
     const result = await returnToRemembered(movement.itemId);
+    if (result.resolvedPlaceId) {
+      await createPlacement(movement.itemId, result.resolvedPlaceId);
+      await markPlaceUsed(result.resolvedPlaceId);
+    }
     await refresh();
     await loadTaken();
     const targetPlace = result.resolvedPlaceId ? placesById.get(result.resolvedPlaceId) : undefined;

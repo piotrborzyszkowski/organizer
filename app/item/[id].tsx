@@ -18,6 +18,8 @@ import {
   getItemMovementState,
   Movement,
 } from '../../src/repositories/movements';
+import { createPlacement } from '../../src/repositories/placements';
+import { markPlaceUsed } from '../../src/repositories/places';
 
 export default function ItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -69,6 +71,10 @@ export default function ItemDetailScreen() {
   async function handleReturn() {
     if (!item) return;
     const result = await returnToRemembered(item.id);
+    if (result.resolvedPlaceId) {
+      await createPlacement(item.id, result.resolvedPlaceId);
+      await markPlaceUsed(result.resolvedPlaceId);
+    }
     setMovement({ ...result, state: 'placed' });
     await refresh();
     const targetPlace = result.resolvedPlaceId ? placeMap.get(result.resolvedPlaceId) : undefined;
@@ -82,6 +88,8 @@ export default function ItemDetailScreen() {
     if (!item) return;
     setPlacePickerVisible(false);
     const m = await placeElsewhere(item.id, newPlace.id);
+    await createPlacement(item.id, newPlace.id);
+    await markPlaceUsed(newPlace.id);
     setMovement(m);
     await refresh();
     const targetPlace = placeMap.get(newPlace.id);
