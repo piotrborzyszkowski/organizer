@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "ADHD Item Locator",
-    "slug": "adhd-item-locator",
+    "name": "Where I Left It",
+    "slug": "where-i-left-it",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -14,10 +14,10 @@
     "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.example.adhditemlocator"
+      "bundleIdentifier": "com.example.whereILeftIt"
     },
     "android": {
-      "package": "com.example.adhditemlocator",
+      "package": "com.example.whereILeftIt",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#F8F7F4"
@@ -37,6 +37,6 @@
         }
       ]
     ],
-    "scheme": "organizer"
+    "scheme": "where-i-left-it"
   }
 }

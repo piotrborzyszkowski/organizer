@@ -5,7 +5,7 @@ let _db: SQLite.SQLiteDatabase | null = null;
 
 export async function getDb(): Promise<SQLite.SQLiteDatabase> {
   if (_db) return _db;
-  _db = await SQLite.openDatabaseAsync('organizer.db');
+  _db = await SQLite.openDatabaseAsync('where-i-left-it.db');
   for (const stmt of SCHEMA_STATEMENTS) {
     await _db.execAsync(stmt);
   }

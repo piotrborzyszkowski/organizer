@@ -23,7 +23,7 @@ export default function RootLayout() {
           headerShadowVisible: false,
         }}
       >
-        <Stack.Screen name="(home)" options={{ headerShown: false, title: 'Organizer' }} />
+        <Stack.Screen name="(home)" options={{ headerShown: false, title: 'Where I Left It' }} />
         <Stack.Screen
           name="quick-save"
           options={{ title: 'Save location', presentation: 'modal' }}

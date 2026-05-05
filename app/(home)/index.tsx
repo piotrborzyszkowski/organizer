@@ -96,7 +96,7 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <Text style={styles.appTitle}>Organizer</Text>
+        <Text style={styles.appTitle}>Where I Left It</Text>
         <SegmentedControl
           options={TAB_OPTIONS}
           selectedIndex={tabIndex}
