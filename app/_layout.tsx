@@ -2,15 +2,24 @@ import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { getDb } from '../src/db/client';
+import { initFts } from '../src/db/fts';
 import { useDataStore } from '../src/stores/useDataStore';
+import { useViewModePrefs } from '../src/stores/useViewModePrefs';
+import { useFirstRun } from '../src/stores/useFirstRun';
 import { colors } from '../src/theme/tokens';
 
 export default function RootLayout() {
   const refresh = useDataStore((state) => state.refresh);
+  const hydrateViewMode = useViewModePrefs((s) => s.hydrate);
+  const hydrateFirstRun = useFirstRun((s) => s.hydrate);
 
   useEffect(() => {
-    getDb().then(() => refresh());
-  }, [refresh]);
+    getDb()
+      .then(() => initFts())
+      .then(() => refresh());
+    hydrateViewMode();
+    hydrateFirstRun();
+  }, [refresh, hydrateViewMode, hydrateFirstRun]);
 
   return (
     <>
@@ -33,6 +42,7 @@ export default function RootLayout() {
           options={{ title: 'New place', presentation: 'modal' }}
         />
         <Stack.Screen name="item/[id]" options={{ title: '' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="place/[id]" options={{ title: '' }} />
         <Stack.Screen
           name="edit-place"

@@ -1,5 +1,6 @@
 import { getDb } from '../db/client';
 import { normalizeText } from '../search/normalize';
+import { syncItemToFts } from '../db/fts';
 
 export interface Item {
   id: string;
@@ -43,7 +44,9 @@ export async function findOrCreateItem(name: string): Promise<Item> {
     'INSERT INTO items (id, name, normalized_name, created_at) VALUES (?, ?, ?, ?)',
     [id, name.trim(), normalized, now],
   );
-  return { id, name: name.trim(), normalizedName: normalized, createdAt: now };
+  const item: Item = { id, name: name.trim(), normalizedName: normalized, createdAt: now };
+  await syncItemToFts(item);
+  return item;
 }
 
 export async function createItem(data: {
@@ -75,7 +78,7 @@ export async function createItem(data: {
       now,
     ],
   );
-  return {
+  const item: Item = {
     id,
     name: data.name.trim(),
     normalizedName: normalized,
@@ -84,6 +87,8 @@ export async function createItem(data: {
     notes: data.notes?.trim(),
     createdAt: now,
   };
+  await syncItemToFts(item);
+  return item;
 }
 
 export async function listItems(): Promise<Item[]> {
@@ -121,6 +126,7 @@ export async function updateItem(
       id,
     ],
   );
+  await syncItemToFts({ id, name: data.name.trim(), normalizedName: normalized, notes: data.notes?.trim() });
 }
 
 export async function getItemById(id: string): Promise<Item | null> {

@@ -7,6 +7,7 @@ import { IconButton } from '../../src/ui/IconButton';
 import { NoPhotoPlaceholder } from '../../src/ui/NoPhotoPlaceholder';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
+import { formatPlaceLabel } from '../../src/utils/placeLabel';
 
 export default function ItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -15,6 +16,7 @@ export default function ItemDetailScreen() {
 
   const item = items.find((i) => i.id === itemId);
   const placeMap = new Map(places.map((p) => [p.id, p]));
+  const placesById = placeMap;
 
   const itemPlacements = placements
     .filter((p) => p.itemId === itemId)
@@ -71,10 +73,9 @@ export default function ItemDetailScreen() {
             ) : (
               <NoPhotoPlaceholder size={100} />
             )}
-            <Text style={styles.currentPlaceName}>{currentPlace.name}</Text>
-            {currentPlace.room ? (
-              <Text style={styles.currentRoom}>{currentPlace.room}</Text>
-            ) : null}
+            <Text style={styles.currentPlaceName}>
+              {formatPlaceLabel(currentPlace, placesById)}
+            </Text>
             {currentPlace.notes ? (
               <Text style={styles.currentNotes}>{currentPlace.notes}</Text>
             ) : null}

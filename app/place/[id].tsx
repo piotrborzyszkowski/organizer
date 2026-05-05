@@ -1,7 +1,9 @@
 import React from 'react';
-import { View, Text, ScrollView, StyleSheet, Image } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Image, TouchableOpacity } from 'react-native';
 import { router, useLocalSearchParams, Stack } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useDataStore } from '../../src/stores/useDataStore';
+import { togglePlaceFavorite } from '../../src/repositories/places';
 import { Button } from '../../src/ui/Button';
 import { IconButton } from '../../src/ui/IconButton';
 import { NoPhotoPlaceholder } from '../../src/ui/NoPhotoPlaceholder';
@@ -14,7 +16,7 @@ export default function PlaceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const placeId = Array.isArray(id) ? id[0] : id;
 
-  const { places, searchIndex } = useDataStore();
+  const { places, searchIndex, refresh } = useDataStore();
 
   const place = places.find((p) => p.id === placeId);
   const parentPlace = place?.parentPlaceId
@@ -26,6 +28,12 @@ export default function PlaceDetailScreen() {
       .filter((item) => item.currentPlaceId === placeId)
       .sort((a, b) => (b.latestPlacementAt ?? 0) - (a.latestPlacementAt ?? 0));
   }, [searchIndex, placeId]);
+
+  async function handleToggleFavorite() {
+    if (!place) return;
+    await togglePlaceFavorite(place.id, !place.isFavorite);
+    await refresh();
+  }
 
   if (!place) {
     return (
@@ -41,10 +49,19 @@ export default function PlaceDetailScreen() {
         options={{
           title: place.name,
           headerRight: () => (
-            <IconButton
-              name="pencil-outline"
-              onPress={() => router.push({ pathname: '/edit-place', params: { id: place.id } })}
-            />
+            <View style={styles.headerRight}>
+              <TouchableOpacity onPress={handleToggleFavorite} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                <Ionicons
+                  name={place.isFavorite ? 'star' : 'star-outline'}
+                  size={22}
+                  color={place.isFavorite ? colors.accent : colors.textSecondary}
+                />
+              </TouchableOpacity>
+              <IconButton
+                name="pencil-outline"
+                onPress={() => router.push({ pathname: '/edit-place', params: { id: place.id } })}
+              />
+            </View>
           ),
         }}
       />
@@ -75,6 +92,17 @@ export default function PlaceDetailScreen() {
             router.push({
               pathname: '/quick-save',
               params: { placeId: place.id, placeName: place.name },
+            })
+          }
+        />
+
+        <Button
+          label="Add inner place"
+          variant="secondary"
+          onPress={() =>
+            router.push({
+              pathname: '/new-place',
+              params: { parentId: place.id, parentName: place.name },
             })
           }
         />
@@ -133,6 +161,11 @@ const styles = StyleSheet.create({
   notFoundText: {
     ...typography.body,
     color: colors.textTertiary,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   photoSection: {
     alignItems: 'center',

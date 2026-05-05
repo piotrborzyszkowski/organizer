@@ -110,7 +110,7 @@ export default function EditPlaceScreen() {
         savedPhotoUri = destPath;
       }
 
-      await updatePlace(place.id, {
+      await updatePlace(place!.id, {
         name: trimmedName,
         notes: notes.trim() || undefined,
         photoUri: savedPhotoUri,

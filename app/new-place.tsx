@@ -16,31 +16,51 @@ import * as FileSystem from 'expo-file-system';
 import { router, useLocalSearchParams } from 'expo-router';
 import { createPlace } from '../src/repositories/places';
 import { useDataStore } from '../src/stores/useDataStore';
-import { setPendingNewPlace } from '../src/stores/pendingPlace';
+import { useAddFlow } from '../src/stores/useAddFlow';
 import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
 import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
 import { EntityCard } from '../src/ui/EntityCard';
 import { FormShell, Field } from '../src/ui/FormShell';
+import { DuplicateWarningCard } from '../src/ui/DuplicateWarningCard';
+import { findLikelyDuplicatePlace } from '../src/repositories/duplicates';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
 
 export default function NewPlaceScreen() {
-  const rawParams = useLocalSearchParams<{ defaultName?: string }>();
-  const defaultName = Array.isArray(rawParams.defaultName)
-    ? rawParams.defaultName[0]
-    : rawParams.defaultName;
+  const rawParams = useLocalSearchParams<{
+    defaultName?: string;
+    parentId?: string;
+    parentName?: string;
+  }>();
+
+  function param(v: string | string[] | undefined): string | undefined {
+    return Array.isArray(v) ? v[0] : v;
+  }
+
+  const defaultName = param(rawParams.defaultName);
+  const lockedParentId = param(rawParams.parentId);
+  const lockedParentName = param(rawParams.parentName);
 
   const { places, refresh } = useDataStore();
+  const addFlow = useAddFlow();
 
   const [name, setName] = useState(defaultName ?? '');
   const [nameError, setNameError] = useState('');
-  const [parentPlace, setParentPlace] = useState<{ id: string; name: string } | null>(null);
+  const [parentPlace, setParentPlace] = useState<{ id: string; name: string } | null>(
+    lockedParentId ? { id: lockedParentId, name: lockedParentName ?? '' } : null,
+  );
   const [notes, setNotes] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [parentPicker, setParentPicker] = useState(false);
+  const [bypassDuplicate, setBypassDuplicate] = useState(false);
 
   const recentPlaces = [...places].sort((a, b) => b.updatedAt - a.updatedAt);
+
+  const duplicateWarnings = React.useMemo(() => {
+    if (bypassDuplicate || name.trim().length < 2) return [];
+    return findLikelyDuplicatePlace(name.trim(), parentPlace?.id, places);
+  }, [bypassDuplicate, name, parentPlace, places]);
 
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -113,9 +133,14 @@ export default function NewPlaceScreen() {
         parentPlaceId: parentPlace?.id,
       });
 
-      setPendingNewPlace({ id: place.id, name: place.name });
       await refresh();
       setPendingToast('Place saved');
+
+      // If we came from Quick Save flow, pass the new place back via addFlow
+      if (addFlow.intent?.origin === 'home-items' || addFlow.intent?.origin === 'place-detail-save-item' || addFlow.intent?.origin === 'item-detail') {
+        addFlow.setSelectedPlace({ id: place.id, name: place.name });
+      }
+
       router.back();
     } finally {
       setSaving(false);
@@ -146,6 +171,14 @@ export default function NewPlaceScreen() {
         )}
       </View>
 
+      {/* Locked parent row */}
+      {lockedParentId ? (
+        <View style={styles.parentRow}>
+          <Text style={styles.parentLabel}>Parent place</Text>
+          <Text style={styles.parentValue}>{lockedParentName}</Text>
+        </View>
+      ) : null}
+
       {/* Place name */}
       <Field label="Place name" required error={nameError}>
         <TextInput
@@ -155,6 +188,7 @@ export default function NewPlaceScreen() {
           value={name}
           onChangeText={(t) => {
             setName(t);
+            setBypassDuplicate(false);
             if (nameError) setNameError('');
           }}
           autoCapitalize="words"
@@ -162,20 +196,22 @@ export default function NewPlaceScreen() {
         />
       </Field>
 
-      {/* Parent place */}
-      <Field label="Parent place">
-        <TouchableOpacity
-          style={styles.placeSelector}
-          onPress={() => setParentPicker(true)}
-          activeOpacity={0.7}
-        >
-          <Text
-            style={parentPlace ? styles.placeSelectorValue : styles.placeSelectorPlaceholder}
+      {/* Parent place picker — only shown when not locked by param */}
+      {!lockedParentId ? (
+        <Field label="Parent place">
+          <TouchableOpacity
+            style={styles.placeSelector}
+            onPress={() => setParentPicker(true)}
+            activeOpacity={0.7}
           >
-            {parentPlace ? parentPlace.name : 'None (optional)'}
-          </Text>
-        </TouchableOpacity>
-      </Field>
+            <Text
+              style={parentPlace ? styles.placeSelectorValue : styles.placeSelectorPlaceholder}
+            >
+              {parentPlace ? parentPlace.name : 'None (optional)'}
+            </Text>
+          </TouchableOpacity>
+        </Field>
+      ) : null}
 
       {/* Notes */}
       <Field label="Notes">
@@ -191,54 +227,69 @@ export default function NewPlaceScreen() {
         />
       </Field>
 
+      {/* Duplicate warning */}
+      {duplicateWarnings.length > 0 ? (
+        <DuplicateWarningCard
+          matches={duplicateWarnings}
+          onUseExisting={(place) => {
+            // If in a quick-save flow, select this existing place
+            addFlow.setSelectedPlace({ id: place.id, name: place.name });
+            router.back();
+          }}
+          onCreateAnyway={() => setBypassDuplicate(true)}
+        />
+      ) : null}
+
       {/* CTA */}
       <View style={styles.cta}>
         <Button label="Add place" onPress={handleSave} loading={saving} />
         <Button label="Cancel" onPress={() => router.back()} variant="ghost" />
       </View>
 
-      {/* Parent place picker modal */}
-      <Modal visible={parentPicker} transparent animationType="slide">
-        <Pressable style={styles.modalOverlay} onPress={() => setParentPicker(false)}>
-          <Pressable style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Choose parent place</Text>
-            {recentPlaces.length === 0 ? (
-              <Text style={styles.noPlacesText}>No other places yet.</Text>
-            ) : (
-              <FlatList
-                data={recentPlaces}
-                keyExtractor={(p) => p.id}
-                ListHeaderComponent={
-                  parentPlace ? (
-                    <TouchableOpacity
-                      style={styles.clearParent}
+      {/* Parent place picker modal — only when not locked */}
+      {!lockedParentId ? (
+        <Modal visible={parentPicker} transparent animationType="slide">
+          <Pressable style={styles.modalOverlay} onPress={() => setParentPicker(false)}>
+            <Pressable style={styles.modalSheet}>
+              <Text style={styles.modalTitle}>Choose parent place</Text>
+              {recentPlaces.length === 0 ? (
+                <Text style={styles.noPlacesText}>No other places yet.</Text>
+              ) : (
+                <FlatList
+                  data={recentPlaces}
+                  keyExtractor={(p) => p.id}
+                  ListHeaderComponent={
+                    parentPlace ? (
+                      <TouchableOpacity
+                        style={styles.clearParent}
+                        onPress={() => {
+                          setParentPlace(null);
+                          setParentPicker(false);
+                        }}
+                      >
+                        <Text style={styles.clearParentText}>Clear (no parent)</Text>
+                      </TouchableOpacity>
+                    ) : null
+                  }
+                  renderItem={({ item: place }) => (
+                    <EntityCard
+                      title={place.name}
+                      subtitle={place.room}
+                      photoUri={place.photoUri}
                       onPress={() => {
-                        setParentPlace(null);
+                        setParentPlace({ id: place.id, name: place.name });
                         setParentPicker(false);
                       }}
-                    >
-                      <Text style={styles.clearParentText}>Clear (no parent)</Text>
-                    </TouchableOpacity>
-                  ) : null
-                }
-                renderItem={({ item: place }) => (
-                  <EntityCard
-                    title={place.name}
-                    subtitle={place.room}
-                    photoUri={place.photoUri}
-                    onPress={() => {
-                      setParentPlace({ id: place.id, name: place.name });
-                      setParentPicker(false);
-                    }}
-                  />
-                )}
-                style={styles.placeList}
-              />
-            )}
-            <Button label="Cancel" onPress={() => setParentPicker(false)} variant="ghost" />
+                    />
+                  )}
+                  style={styles.placeList}
+                />
+              )}
+              <Button label="Cancel" onPress={() => setParentPicker(false)} variant="ghost" />
+            </Pressable>
           </Pressable>
-        </Pressable>
-      </Modal>
+        </Modal>
+      ) : null}
     </FormShell>
   );
 }
@@ -280,6 +331,22 @@ const styles = StyleSheet.create({
   photoBtnText: {
     ...typography.label,
     color: colors.textSecondary,
+  },
+  parentRow: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    gap: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  parentLabel: {
+    ...typography.label,
+    color: colors.textSecondary,
+  },
+  parentValue: {
+    ...typography.body,
+    color: colors.textPrimary,
   },
   input: {
     backgroundColor: colors.surface,

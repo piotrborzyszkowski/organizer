@@ -13,12 +13,16 @@ import { router, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { useDataStore } from '../src/stores/useDataStore';
 import { findOrCreateItem } from '../src/repositories/items';
 import { createPlacement, deletePlacement } from '../src/repositories/placements';
-import { updatePlaceTimestamp } from '../src/repositories/places';
+import { updatePlaceTimestamp, markPlaceUsed } from '../src/repositories/places';
 import { normalizeText } from '../src/search/normalize';
-import { consumePendingNewPlace } from '../src/stores/pendingPlace';
+import { useAddFlow } from '../src/stores/useAddFlow';
 import { Button } from '../src/ui/Button';
 import { PlacePhoto } from '../src/ui/PlacePhoto';
 import { SaveConfirmation } from '../src/ui/SaveConfirmation';
+import { DuplicateWarningCard } from '../src/ui/DuplicateWarningCard';
+import { PlacePicker } from '../src/ui/PlacePicker';
+import { findLikelyDuplicateItem } from '../src/repositories/duplicates';
+import { formatPlaceLabel } from '../src/utils/placeLabel';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
 
 export default function QuickSaveScreen() {
@@ -38,9 +42,14 @@ export default function QuickSaveScreen() {
   const prefilledPlaceId = param(rawParams.placeId);
   const prefilledPlaceName = param(rawParams.placeName);
 
-  const { items, places, refresh } = useDataStore();
+  const { items, places, placements, refresh } = useDataStore();
+  const addFlow = useAddFlow();
 
-  const [itemQuery, setItemQuery] = useState(prefilledItemName ?? '');
+  const placesById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
+
+  const [itemQuery, setItemQuery] = useState(
+    prefilledItemName ?? (prefilledItemId ? '' : ''),
+  );
   const [selectedItem, setSelectedItem] = useState<{ id: string; name: string } | null>(
     prefilledItemId ? { id: prefilledItemId, name: prefilledItemName ?? '' } : null,
   );
@@ -49,6 +58,8 @@ export default function QuickSaveScreen() {
   );
   const [saving, setSaving] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
+  const [pickerVisible, setPickerVisible] = useState(false);
+  const [bypassDuplicate, setBypassDuplicate] = useState(false);
   const lastPlacementId = useRef<string | null>(null);
   const savedItemRef = useRef<{ id: string; name: string } | null>(null);
   const savedPlaceRef = useRef<{ id: string; name: string } | null>(null);
@@ -58,11 +69,17 @@ export default function QuickSaveScreen() {
     if (!prefilledItemId) itemInputRef.current?.focus();
   }, [prefilledItemId]);
 
+  // Restore selected place from addFlow when returning from New Place sub-flow
   useFocusEffect(
     useCallback(() => {
-      const pending = consumePendingNewPlace();
-      if (pending) setSelectedPlace(pending);
-    }, []),
+      const draft = addFlow.placeDraft as typeof addFlow.placeDraft & {
+        _selected?: { id: string; name: string };
+      };
+      if (draft._selected) {
+        setSelectedPlace(draft._selected);
+        addFlow.updatePlaceDraft({ _selected: undefined } as Parameters<typeof addFlow.updatePlaceDraft>[0]);
+      }
+    }, [addFlow]),
   );
 
   const filteredItems = useMemo(() => {
@@ -80,10 +97,15 @@ export default function QuickSaveScreen() {
 
   const showCreateOption = itemQuery.trim().length > 0 && !exactMatch && !selectedItem;
 
-  const recentPlaces = useMemo(
-    () => [...places].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 15),
-    [places],
-  );
+  const duplicateWarnings = useMemo(() => {
+    if (bypassDuplicate || !selectedItem || !selectedPlace) return [];
+    return findLikelyDuplicateItem(
+      selectedItem.name,
+      items,
+      placements,
+      selectedPlace.id,
+    );
+  }, [bypassDuplicate, selectedItem, selectedPlace, items, placements]);
 
   function handleSelectItem(item: { id: string; name: string }) {
     setSelectedItem(item);
@@ -104,10 +126,12 @@ export default function QuickSaveScreen() {
     try {
       const placement = await createPlacement(selectedItem.id, selectedPlace.id);
       await updatePlaceTimestamp(selectedPlace.id);
+      await markPlaceUsed(selectedPlace.id);
       lastPlacementId.current = placement.id;
       savedItemRef.current = selectedItem;
       savedPlaceRef.current = selectedPlace;
       await refresh();
+      addFlow.reset();
       setConfirmVisible(true);
     } finally {
       setSaving(false);
@@ -126,7 +150,7 @@ export default function QuickSaveScreen() {
     setConfirmVisible(false);
     setSelectedItem(null);
     setItemQuery('');
-    // Keep selectedPlace so the user can add more items to the same place
+    setBypassDuplicate(false);
     setTimeout(() => itemInputRef.current?.focus(), 100);
   }
 
@@ -139,8 +163,21 @@ export default function QuickSaveScreen() {
   function handleViewPlace() {
     setConfirmVisible(false);
     const placeId = savedPlaceRef.current?.id;
-    if (placeId) router.replace(`/place/${placeId}`);
+    if (placeId) {
+      if (prefilledPlaceId) {
+        router.back();
+      } else {
+        router.replace(`/place/${placeId}`);
+      }
+    }
   }
+
+  const savedPlaceLabel = savedPlaceRef.current
+    ? formatPlaceLabel(
+        { id: savedPlaceRef.current.id, name: savedPlaceRef.current.name },
+        placesById,
+      )
+    : '';
 
   return (
     <KeyboardAvoidingView
@@ -159,10 +196,12 @@ export default function QuickSaveScreen() {
             value={itemQuery}
             onChangeText={(text) => {
               setItemQuery(text);
+              setBypassDuplicate(false);
               if (selectedItem && text !== selectedItem.name) setSelectedItem(null);
             }}
             autoCapitalize="words"
             autoCorrect={false}
+            editable={!prefilledItemId}
           />
 
           {showCreateOption ? (
@@ -193,28 +232,40 @@ export default function QuickSaveScreen() {
         {selectedItem ? (
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Where?</Text>
-
-            <Button label="New place" onPress={() => router.push('/new-place')} variant="secondary" />
-
-            {recentPlaces.map((place) => (
-              <TouchableOpacity
-                key={place.id}
-                style={[styles.placeRow, selectedPlace?.id === place.id && styles.placeRowSelected]}
-                onPress={() => setSelectedPlace({ id: place.id, name: place.name })}
-              >
-                <PlacePhoto uri={place.photoUri} size={44} />
-                <View style={styles.placeInfo}>
-                  <Text style={styles.placeName}>{place.name}</Text>
-                  {place.room ? <Text style={styles.placeRoom}>{place.room}</Text> : null}
-                </View>
-                {selectedPlace?.id === place.id ? (
+            <TouchableOpacity
+              style={[styles.placeRow, selectedPlace && styles.placeRowSelected]}
+              onPress={() => setPickerVisible(true)}
+            >
+              {selectedPlace ? (
+                <>
+                  <PlacePhoto uri={places.find((p) => p.id === selectedPlace.id)?.photoUri} size={44} />
+                  <View style={styles.placeInfo}>
+                    <Text style={styles.placeName}>
+                      {formatPlaceLabel(places.find((p) => p.id === selectedPlace.id) ?? { id: selectedPlace.id, name: selectedPlace.name }, placesById)}
+                    </Text>
+                  </View>
                   <View style={styles.checkmark}>
                     <Text style={styles.checkmarkText}>✓</Text>
                   </View>
-                ) : null}
-              </TouchableOpacity>
-            ))}
+                </>
+              ) : (
+                <Text style={styles.placePrompt}>Tap to choose a place…</Text>
+              )}
+            </TouchableOpacity>
           </View>
+        ) : null}
+
+        {/* Duplicate warning */}
+        {duplicateWarnings.length > 0 ? (
+          <DuplicateWarningCard
+            matches={duplicateWarnings}
+            onUseExisting={(item) => {
+              setSelectedItem({ id: item.id, name: item.name });
+              setItemQuery(item.name);
+              setBypassDuplicate(true);
+            }}
+            onCreateAnyway={() => setBypassDuplicate(true)}
+          />
         ) : null}
 
         {selectedItem ? (
@@ -227,9 +278,20 @@ export default function QuickSaveScreen() {
         ) : null}
       </ScrollView>
 
+      {pickerVisible ? (
+        <PlacePicker
+          places={places}
+          onSelect={(place) => {
+            setSelectedPlace(place);
+            setPickerVisible(false);
+          }}
+          onDismiss={() => setPickerVisible(false)}
+        />
+      ) : null}
+
       <SaveConfirmation
         visible={confirmVisible}
-        placeName={savedPlaceRef.current?.name ?? ''}
+        placeName={savedPlaceLabel}
         placeId={savedPlaceRef.current?.id ?? ''}
         itemId={savedItemRef.current?.id ?? ''}
         onAddAnother={handleAddAnother}
@@ -322,9 +384,10 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontWeight: '500',
   },
-  placeRoom: {
-    ...typography.bodySmall,
-    color: colors.textSecondary,
+  placePrompt: {
+    ...typography.body,
+    color: colors.textTertiary,
+    flex: 1,
   },
   checkmark: {
     width: 24,
