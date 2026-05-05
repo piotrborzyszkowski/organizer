@@ -31,10 +31,16 @@ import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
 import { createPlacement, deletePlacement } from '../../src/repositories/placements';
 import { markPlaceUsed } from '../../src/repositories/places';
+import {
+  returnToRemembered,
+  placeElsewhere,
+  deleteMovement,
+  Movement,
+} from '../../src/repositories/movements';
 import { Ionicons } from '@expo/vector-icons';
 
-type Tab = 'items' | 'places';
-const TAB_OPTIONS = ['Items', 'Places'];
+type Tab = 'items' | 'places' | 'in_hand';
+const TAB_OPTIONS = ['Items', 'Places', 'In hand'];
 
 export default function HomeScreen() {
   const [tabIndex, setTabIndex] = useState(0);
@@ -50,6 +56,8 @@ export default function HomeScreen() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [movePickerVisible, setMovePickerVisible] = useState(false);
   const [undoInfo, setUndoInfo] = useState<{ placementIds: string[]; label: string } | null>(null);
+  const [placeElsewhereItemId, setPlaceElsewhereItemId] = useState<string | null>(null);
+  const [undoMovementId, setUndoMovementId] = useState<string | null>(null);
   const selectionMode = selectedIds.size > 0;
 
   useFocusEffect(
@@ -62,8 +70,25 @@ export default function HomeScreen() {
     }, []),
   );
 
-  const tab: Tab = tabIndex === 0 ? 'items' : 'places';
-  const { searchIndex, places, items, refresh } = useDataStore();
+  const tab: Tab = tabIndex === 0 ? 'items' : tabIndex === 1 ? 'places' : 'in_hand';
+  const { searchIndex, places, items, refresh, inHandMap } = useDataStore();
+
+  // Default landing: if in-hand items exist and no tab was manually chosen, land on In Hand
+  const hasInHand = inHandMap.size > 0;
+  const [tabManuallySet, setTabManuallySet] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!tabManuallySet && hasInHand) {
+        setTabIndex(2);
+      }
+    }, [hasInHand, tabManuallySet]),
+  );
+
+  function handleTabChange(index: number) {
+    setTabManuallySet(true);
+    setTabIndex(index);
+    setSelectedIds(new Set());
+  }
 
   async function handleMoveSelected(place: { id: string; name: string }) {
     setMovePickerVisible(false);
@@ -88,6 +113,39 @@ export default function HomeScreen() {
       await deletePlacement(pid);
     }
     setUndoInfo(null);
+    await refresh();
+    setToastVisible(false);
+  }
+
+  async function handleReturn(movement: Movement, itemName: string) {
+    const result = await returnToRemembered(movement.itemId);
+    await refresh();
+    const targetPlace = placesById.get(result.resolvedPlaceId ?? '');
+    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : 'its place';
+    setUndoMovementId(result.id);
+    setUndoInfo(null);
+    setToastMessage(`Returned to ${label}`);
+    setToastVisible(true);
+  }
+
+  async function handlePlaceElsewhere(newPlace: { id: string; name: string }) {
+    if (!placeElsewhereItemId) return;
+    setMovePickerVisible(false);
+    const result = await placeElsewhere(placeElsewhereItemId, newPlace.id);
+    setPlaceElsewhereItemId(null);
+    await refresh();
+    const targetPlace = placesById.get(newPlace.id);
+    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : newPlace.name;
+    setUndoMovementId(result.id);
+    setUndoInfo(null);
+    setToastMessage(`Placed in ${label}`);
+    setToastVisible(true);
+  }
+
+  async function handleUndoMovement() {
+    if (!undoMovementId) return;
+    await deleteMovement(undoMovementId);
+    setUndoMovementId(null);
     await refresh();
     setToastVisible(false);
   }
@@ -140,6 +198,13 @@ export default function HomeScreen() {
     return map;
   }, [searchIndex]);
 
+  // In-hand items: items whose id is in inHandMap
+  const inHandItems = useMemo(() => {
+    return items
+      .filter((i) => inHandMap.has(i.id))
+      .map((i) => ({ item: i, movement: inHandMap.get(i.id)! }));
+  }, [items, inHandMap]);
+
   // First-run screen when no data at all
   const showFirstRun =
     firstRunHydrated &&
@@ -150,6 +215,18 @@ export default function HomeScreen() {
   if (showFirstRun) {
     return <FirstRunWelcome />;
   }
+
+  function dismissToast() {
+    setToastVisible(false);
+    setUndoInfo(null);
+    setUndoMovementId(null);
+  }
+
+  const undoHandler = undoInfo
+    ? handleUndoMove
+    : undoMovementId
+      ? handleUndoMovement
+      : undefined;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -177,7 +254,7 @@ export default function HomeScreen() {
           <SegmentedControl
             options={TAB_OPTIONS}
             selectedIndex={tabIndex}
-            onChange={setTabIndex}
+            onChange={handleTabChange}
           />
         </View>
       )}
@@ -206,7 +283,7 @@ export default function HomeScreen() {
             setSelectedIds(new Set([id]));
           }}
         />
-      ) : (
+      ) : tab === 'places' ? (
         <PlacesTab
           query={placeQuery}
           onQueryChange={setPlaceQuery}
@@ -216,50 +293,127 @@ export default function HomeScreen() {
           onModeChange={setPlacesMode}
           placesById={placesById}
         />
+      ) : (
+        <InHandTab
+          inHandItems={inHandItems}
+          placesById={placesById}
+          onReturn={handleReturn}
+          onPlaceElsewhere={(itemId) => {
+            setPlaceElsewhereItemId(itemId);
+            setMovePickerVisible(true);
+          }}
+        />
       )}
 
-      <View style={styles.footer}>
-        {tab === 'items' ? (
-          <Button
-            label="Add item"
-            onPress={() =>
-              router.push({
-                pathname: '/quick-save',
-                params: itemQuery.trim() ? { itemName: itemQuery.trim() } : {},
-              })
-            }
-          />
-        ) : (
-          <Button
-            label="Add place"
-            onPress={() =>
-              router.push({
-                pathname: '/new-place',
-                params: placeQuery.trim() ? { defaultName: placeQuery.trim() } : {},
-              })
-            }
-          />
-        )}
-      </View>
+      {tab !== 'in_hand' ? (
+        <View style={styles.footer}>
+          {tab === 'items' ? (
+            <Button
+              label="Add item"
+              onPress={() =>
+                router.push({
+                  pathname: '/quick-save',
+                  params: itemQuery.trim() ? { itemName: itemQuery.trim() } : {},
+                })
+              }
+            />
+          ) : (
+            <Button
+              label="Add place"
+              onPress={() =>
+                router.push({
+                  pathname: '/new-place',
+                  params: placeQuery.trim() ? { defaultName: placeQuery.trim() } : {},
+                })
+              }
+            />
+          )}
+        </View>
+      ) : null}
 
       {movePickerVisible ? (
         <PlacePicker
           places={places}
-          onSelect={handleMoveSelected}
-          onDismiss={() => setMovePickerVisible(false)}
+          onSelect={placeElsewhereItemId ? handlePlaceElsewhere : handleMoveSelected}
+          onDismiss={() => { setMovePickerVisible(false); setPlaceElsewhereItemId(null); }}
         />
       ) : null}
 
       <Toast
         message={toastMessage}
         visible={toastVisible}
-        onDismiss={() => {
-          setToastVisible(false);
-          setUndoInfo(null);
-        }}
-        onUndo={undoInfo ? handleUndoMove : undefined}
+        onDismiss={dismissToast}
+        onUndo={undoHandler}
       />
     </SafeAreaView>
+  );
+}
+
+// ─── In Hand tab ─────────────────────────────────────────────────────────────
+
+interface InHandTabProps {
+  inHandItems: Array<{ item: import('../../src/repositories/items').Item; movement: Movement }>;
+  placesById: Map<string, Place>;
+  onReturn: (movement: Movement, itemName: string) => void;
+  onPlaceElsewhere: (itemId: string) => void;
+}
+
+function InHandTab({ inHandItems, placesById, onReturn, onPlaceElsewhere }: InHandTabProps) {
+  const header = (
+    <View style={styles.listHeader}>
+      <Text style={styles.inHandHeaderText}>What are you holding?</Text>
+    </View>
+  );
+
+  const emptyComponent = (
+    <EmptyState
+      title="Nothing in hand right now"
+      subtitle="Items you take from places will appear here."
+    />
+  );
+
+  return (
+    <FlatList
+      key="inhand-list"
+      data={inHandItems}
+      keyExtractor={({ item }) => item.id}
+      renderItem={({ item: { item, movement } }) => {
+        const takenFrom = movement.takenFromPlaceId ? placesById.get(movement.takenFromPlaceId) : undefined;
+        const fromLabel = takenFrom ? formatPlaceLabel(takenFrom, placesById) : null;
+        return (
+          <View style={styles.inHandRow}>
+            <TouchableOpacity
+              style={styles.inHandRowContent}
+              onPress={() => router.push(`/item/${item.id}`)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.inHandItemName}>{item.name}</Text>
+              {fromLabel ? (
+                <Text style={styles.inHandFromLabel}>from {fromLabel}</Text>
+              ) : null}
+            </TouchableOpacity>
+            <View style={styles.inHandActions}>
+              <TouchableOpacity
+                style={styles.returnBtn}
+                onPress={() => onReturn(movement, item.name)}
+              >
+                <Text style={styles.returnBtnText}>Return</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.placeElsewhereBtn}
+                onPress={() => onPlaceElsewhere(item.id)}
+              >
+                <Text style={styles.placeElsewhereBtnText}>Place elsewhere</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        );
+      }}
+      ListHeaderComponent={header}
+      ListEmptyComponent={emptyComponent}
+      contentContainerStyle={styles.list}
+      keyboardShouldPersistTaps="handled"
+    />
   );
 }
 
@@ -601,5 +755,54 @@ const styles = StyleSheet.create({
     borderColor: colors.accent,
     borderRadius: radius.md,
     overflow: 'hidden',
+  },
+  // In Hand tab
+  inHandHeaderText: {
+    ...typography.label,
+    color: colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  inHandRow: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+    gap: spacing.sm,
+  },
+  inHandRowContent: {
+    gap: 2,
+  },
+  inHandItemName: {
+    ...typography.body,
+    color: colors.textPrimary,
+    fontWeight: '500',
+  },
+  inHandFromLabel: {
+    ...typography.caption,
+    color: colors.textTertiary,
+  },
+  inHandActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  returnBtn: {
+    backgroundColor: colors.accent,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  returnBtnText: {
+    ...typography.label,
+    color: colors.surface,
+    fontWeight: '600',
+  },
+  placeElsewhereBtn: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  placeElsewhereBtnText: {
+    ...typography.label,
+    color: colors.textSecondary,
   },
 });

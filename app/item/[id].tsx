@@ -1,18 +1,28 @@
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image } from 'react-native';
-import { router, useLocalSearchParams, Stack } from 'expo-router';
+import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { Button } from '../../src/ui/Button';
 import { IconButton } from '../../src/ui/IconButton';
 import { NoPhotoPlaceholder } from '../../src/ui/NoPhotoPlaceholder';
+import { PlacePicker } from '../../src/ui/PlacePicker';
+import { Toast } from '../../src/ui/Toast';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
 import { formatPlaceLabel } from '../../src/utils/placeLabel';
+import {
+  take,
+  returnToRemembered,
+  placeElsewhere,
+  deleteMovement,
+  getItemMovementState,
+  Movement,
+} from '../../src/repositories/movements';
 
 export default function ItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const itemId = Array.isArray(id) ? id[0] : id;
-  const { items, places, placements } = useDataStore();
+  const { items, places, placements, refresh } = useDataStore();
 
   const item = items.find((i) => i.id === itemId);
   const placeMap = new Map(places.map((p) => [p.id, p]));
@@ -25,6 +35,71 @@ export default function ItemDetailScreen() {
   const currentPlacement = itemPlacements[0];
   const currentPlace = currentPlacement ? placeMap.get(currentPlacement.placeId) : undefined;
   const historyPlacements = itemPlacements.slice(1);
+
+  const [movement, setMovement] = useState<Movement | null>(null);
+  const [placePickerVisible, setPlacePickerVisible] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
+  const [undoMovementId, setUndoMovementId] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (itemId) {
+        getItemMovementState(itemId).then(setMovement);
+      }
+    }, [itemId]),
+  );
+
+  const isInHand = movement?.state === 'in_hand';
+  const takenFromPlace = movement?.takenFromPlaceId
+    ? placeMap.get(movement.takenFromPlaceId)
+    : undefined;
+
+  async function handleTake() {
+    if (!item) return;
+    const fromPlaceId = currentPlacement?.placeId ?? null;
+    const m = await take(item.id, fromPlaceId);
+    setMovement(m);
+    await refresh();
+    setUndoMovementId(m.id);
+    setToastMessage(`In hand · ${item.name}`);
+    setToastVisible(true);
+  }
+
+  async function handleReturn() {
+    if (!item) return;
+    const result = await returnToRemembered(item.id);
+    setMovement({ ...result, state: 'placed' });
+    await refresh();
+    const targetPlace = result.resolvedPlaceId ? placeMap.get(result.resolvedPlaceId) : undefined;
+    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : 'its place';
+    setUndoMovementId(result.id);
+    setToastMessage(`Returned to ${label}`);
+    setToastVisible(true);
+  }
+
+  async function handlePlaceElsewhere(newPlace: { id: string; name: string }) {
+    if (!item) return;
+    setPlacePickerVisible(false);
+    const m = await placeElsewhere(item.id, newPlace.id);
+    setMovement(m);
+    await refresh();
+    const targetPlace = placeMap.get(newPlace.id);
+    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : newPlace.name;
+    setUndoMovementId(m.id);
+    setToastMessage(`Placed in ${label}`);
+    setToastVisible(true);
+  }
+
+  async function handleUndo() {
+    if (!undoMovementId) return;
+    await deleteMovement(undoMovementId);
+    setUndoMovementId(null);
+    await refresh();
+    const refreshed = await getItemMovementState(itemId);
+    setMovement(refreshed);
+    setToastVisible(false);
+  }
 
   if (!item) {
     return (
@@ -65,8 +140,36 @@ export default function ItemDetailScreen() {
           </View>
         ) : null}
 
-        {/* Current location */}
-        {currentPlace ? (
+        {/* In-hand state or current location */}
+        {isInHand ? (
+          <View style={styles.inHandCard}>
+            <View style={styles.inHandPillRow}>
+              <View style={styles.inHandPill}>
+                <Text style={styles.inHandPillText}>In hand</Text>
+              </View>
+            </View>
+            {takenFromPlace ? (
+              <Text style={styles.takenFromText}>
+                Taken from{' '}
+                <Text
+                  style={styles.takenFromLink}
+                  onPress={() => router.push(`/place/${takenFromPlace.id}`)}
+                >
+                  {formatPlaceLabel(takenFromPlace, placesById)}
+                </Text>
+              </Text>
+            ) : null}
+            <Button
+              label={`Return to ${takenFromPlace ? formatPlaceLabel(takenFromPlace, placesById) : 'its place'}`}
+              onPress={handleReturn}
+            />
+            <Button
+              label="Place elsewhere"
+              variant="secondary"
+              onPress={() => setPlacePickerVisible(true)}
+            />
+          </View>
+        ) : currentPlace ? (
           <View style={styles.currentCard}>
             {currentPlace.photoUri ? (
               <Image source={{ uri: currentPlace.photoUri }} style={styles.currentPhoto} />
@@ -89,15 +192,21 @@ export default function ItemDetailScreen() {
           </View>
         )}
 
-        <Button
-          label="Save new location"
-          onPress={() =>
-            router.push({
-              pathname: '/quick-save',
-              params: { itemId: item.id, itemName: item.name },
-            })
-          }
-        />
+        {/* Take / Save new location */}
+        {isInHand ? null : (
+          <>
+            <Button label="Take" variant="secondary" onPress={handleTake} />
+            <Button
+              label="Save new location"
+              onPress={() =>
+                router.push({
+                  pathname: '/quick-save',
+                  params: { itemId: item.id, itemName: item.name },
+                })
+              }
+            />
+          </>
+        )}
 
         {/* History */}
         {historyPlacements.length > 0 && (
@@ -124,35 +233,31 @@ export default function ItemDetailScreen() {
           </View>
         )}
       </ScrollView>
+
+      {placePickerVisible ? (
+        <PlacePicker
+          places={places}
+          onSelect={handlePlaceElsewhere}
+          onDismiss={() => setPlacePickerVisible(false)}
+        />
+      ) : null}
+
+      <Toast
+        message={toastMessage}
+        visible={toastVisible}
+        onDismiss={() => { setToastVisible(false); setUndoMovementId(null); }}
+        onUndo={undoMovementId ? handleUndo : undefined}
+      />
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.lg,
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  notFoundText: {
-    ...typography.body,
-    color: colors.textTertiary,
-  },
-  itemPhoto: {
-    width: '100%',
-    height: 200,
-    borderRadius: radius.md,
-    resizeMode: 'cover',
-  },
+  container: { flex: 1, backgroundColor: colors.background },
+  content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  notFoundText: { ...typography.body, color: colors.textTertiary },
+  itemPhoto: { width: '100%', height: 200, borderRadius: radius.md, resizeMode: 'cover' },
   metaCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
@@ -165,10 +270,25 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
-  metaNotes: {
-    ...typography.bodySmall,
-    color: colors.textSecondary,
+  metaNotes: { ...typography.bodySmall, color: colors.textSecondary },
+  // In-hand state card
+  inHandCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+    gap: spacing.md,
   },
+  inHandPillRow: { flexDirection: 'row' },
+  inHandPill: {
+    backgroundColor: colors.accentLight,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  inHandPillText: { ...typography.label, color: colors.accent, fontWeight: '600' },
+  takenFromText: { ...typography.body, color: colors.textSecondary },
+  takenFromLink: { color: colors.accent, textDecorationLine: 'underline' },
+  // Current location card
   currentCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
@@ -176,54 +296,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  currentPhoto: {
-    width: 100,
-    height: 100,
-    borderRadius: radius.md,
-    resizeMode: 'cover',
-  },
-  currentPlaceName: {
-    ...typography.h2,
-    color: colors.textPrimary,
-    textAlign: 'center',
-  },
-  currentRoom: {
-    ...typography.body,
-    color: colors.textSecondary,
-  },
-  currentNotes: {
-    ...typography.bodySmall,
-    color: colors.textSecondary,
-    textAlign: 'center',
-  },
-  currentTime: {
-    ...typography.caption,
-    color: colors.textTertiary,
-    marginTop: spacing.xs,
-  },
+  currentPhoto: { width: 100, height: 100, borderRadius: radius.md, resizeMode: 'cover' },
+  currentPlaceName: { ...typography.h2, color: colors.textPrimary, textAlign: 'center' },
+  currentNotes: { ...typography.bodySmall, color: colors.textSecondary, textAlign: 'center' },
+  currentTime: { ...typography.caption, color: colors.textTertiary, marginTop: spacing.xs },
   noLocation: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     padding: spacing.xl,
     alignItems: 'center',
   },
-  noLocationText: {
-    ...typography.body,
-    color: colors.textTertiary,
-    fontStyle: 'italic',
-  },
-  historySection: {
-    gap: spacing.md,
-  },
-  historyTitle: {
-    ...typography.h3,
-    color: colors.textSecondary,
-  },
-  historyRow: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    alignItems: 'flex-start',
-  },
+  noLocationText: { ...typography.body, color: colors.textTertiary, fontStyle: 'italic' },
+  // History
+  historySection: { gap: spacing.md },
+  historyTitle: { ...typography.h3, color: colors.textSecondary },
+  historyRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
   historyDot: {
     width: 8,
     height: 8,
@@ -231,20 +318,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.border,
     marginTop: 7,
   },
-  historyInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  historyPlace: {
-    ...typography.body,
-    color: colors.textPrimary,
-  },
-  historyRoom: {
-    ...typography.bodySmall,
-    color: colors.textSecondary,
-  },
-  historyTime: {
-    ...typography.caption,
-    color: colors.textTertiary,
-  },
+  historyInfo: { flex: 1, gap: 2 },
+  historyPlace: { ...typography.body, color: colors.textPrimary },
+  historyRoom: { ...typography.bodySmall, color: colors.textSecondary },
+  historyTime: { ...typography.caption, color: colors.textTertiary },
 });
