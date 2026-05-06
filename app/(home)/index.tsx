@@ -165,35 +165,24 @@ export default function HomeScreen() {
     itemDebounceRef.current = setTimeout(() => setDebouncedItemQuery(text), 150);
   }
 
-  const recentItems = useMemo(
-    () =>
-      searchIndex
-        .filter((item) => item.latestPlacementAt !== undefined)
-        .sort((a, b) => (b.latestPlacementAt ?? 0) - (a.latestPlacementAt ?? 0))
-        .slice(0, 10),
-    [searchIndex],
+  const showItemSearch = debouncedItemQuery.trim().length > 0;
+  const itemDisplayList = useMemo(
+    () => (showItemSearch ? search(searchIndex, debouncedItemQuery) : searchIndex),
+    [showItemSearch, searchIndex, debouncedItemQuery],
   );
 
-  const searchResults = useMemo(
-    () => (debouncedItemQuery.length >= 2 ? search(searchIndex, debouncedItemQuery) : []),
-    [searchIndex, debouncedItemQuery],
-  );
-
-  const showItemSearch = debouncedItemQuery.length >= 2;
-  const itemDisplayList = showItemSearch ? searchResults : recentItems;
-
-  const recentPlaces = useMemo(
+  const sortedPlaces = useMemo(
     () => [...places].sort((a, b) => b.updatedAt - a.updatedAt),
     [places],
   );
 
   const filteredPlaces = useMemo(() => {
-    if (!placeQuery.trim()) return recentPlaces;
+    if (!placeQuery.trim()) return sortedPlaces;
     const q = normalizeText(placeQuery);
-    return recentPlaces.filter((p) =>
+    return sortedPlaces.filter((p) =>
       normalizeText([p.name, p.room ?? '', p.notes ?? ''].join(' ')).includes(q),
     );
-  }, [recentPlaces, placeQuery]);
+  }, [sortedPlaces, placeQuery]);
 
   const itemsAtPlace = useMemo(() => {
     const map = new Map<string, number>();
@@ -271,7 +260,7 @@ export default function HomeScreen() {
           query={itemQuery}
           onQueryChange={handleItemQueryChange}
           items={itemDisplayList}
-          showSearch={showItemSearch}
+          hasQuery={showItemSearch}
           debouncedQuery={debouncedItemQuery}
           mode={itemsMode}
           onModeChange={setItemsMode}
@@ -319,8 +308,8 @@ export default function HomeScreen() {
               label="Add item"
               onPress={() =>
                 router.push({
-                  pathname: '/quick-save',
-                  params: itemQuery.trim() ? { itemName: itemQuery.trim() } : {},
+                  pathname: '/new-item',
+                  params: itemQuery.trim() ? { defaultName: itemQuery.trim() } : {},
                 })
               }
             />
@@ -387,6 +376,7 @@ function InHandTab({ inHandItems, placesById, onReturn, onPlaceElsewhere }: InHa
       renderItem={({ item: { item, movement } }) => {
         const takenFrom = movement.takenFromPlaceId ? placesById.get(movement.takenFromPlaceId) : undefined;
         const fromLabel = takenFrom ? formatPlaceLabel(takenFrom, placesById) : null;
+        const returnLabel = `Return to ${takenFrom?.name ?? 'its place'}`;
         return (
           <View style={styles.inHandRow}>
             <TouchableOpacity
@@ -404,7 +394,7 @@ function InHandTab({ inHandItems, placesById, onReturn, onPlaceElsewhere }: InHa
                 style={styles.returnBtn}
                 onPress={() => onReturn(movement, item.name)}
               >
-                <Text style={styles.returnBtnText}>Return</Text>
+                <Text style={styles.returnBtnText} numberOfLines={1}>{returnLabel}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.placeElsewhereBtn}
@@ -430,7 +420,7 @@ interface ItemsTabProps {
   query: string;
   onQueryChange: (text: string) => void;
   items: RankableItem[];
-  showSearch: boolean;
+  hasQuery: boolean;
   debouncedQuery: string;
   mode: 'list' | 'grid';
   onModeChange: (m: 'list' | 'grid') => void;
@@ -445,7 +435,7 @@ function ItemsTab({
   query,
   onQueryChange,
   items,
-  showSearch,
+  hasQuery,
   debouncedQuery,
   mode,
   onModeChange,
@@ -478,13 +468,10 @@ function ItemsTab({
         />
         <CollectionViewToggle mode={mode} onChange={onModeChange} />
       </View>
-      {!showSearch && items.length > 0 ? (
-        <Text style={styles.sectionLabel}>Recent</Text>
-      ) : null}
     </View>
   );
 
-  const emptyComponent = showSearch ? (
+  const emptyComponent = hasQuery ? (
     <EmptyState
       title={`Nothing found for "${debouncedQuery}"`}
       subtitle="Try different words or add a new item."
@@ -581,9 +568,6 @@ function PlacesTab({ query, onQueryChange, places, itemsAtPlace, mode, onModeCha
         />
         <CollectionViewToggle mode={mode} onChange={onModeChange} />
       </View>
-      {!query.trim() && places.length > 0 ? (
-        <Text style={styles.sectionLabel}>Recent</Text>
-      ) : null}
     </View>
   );
 
@@ -790,14 +774,15 @@ const styles = StyleSheet.create({
     color: colors.textTertiary,
   },
   inHandActions: {
-    flexDirection: 'row',
+    flexDirection: 'column',
     gap: spacing.sm,
   },
   returnBtn: {
     backgroundColor: colors.accent,
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    paddingVertical: spacing.sm,
+    alignItems: 'center',
   },
   returnBtnText: {
     ...typography.label,
@@ -805,8 +790,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   placeElsewhereBtn: {
+    borderRadius: radius.sm,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
+    alignItems: 'center',
   },
   placeElsewhereBtnText: {
     ...typography.label,

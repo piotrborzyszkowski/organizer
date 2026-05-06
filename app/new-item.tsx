@@ -6,14 +6,11 @@ import {
   StyleSheet,
   TouchableOpacity,
   Image,
-  Modal,
-  FlatList,
-  Pressable,
   Alert,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { createItem } from '../src/repositories/items';
 import { createPlacement } from '../src/repositories/placements';
 import { updatePlaceTimestamp } from '../src/repositories/places';
@@ -21,14 +18,19 @@ import { useDataStore } from '../src/stores/useDataStore';
 import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
 import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
-import { EntityCard } from '../src/ui/EntityCard';
+import { PlacePicker } from '../src/ui/PlacePicker';
 import { FormShell, Field } from '../src/ui/FormShell';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
 
 export default function NewItemScreen() {
+  const rawParams = useLocalSearchParams<{ defaultName?: string }>();
+  const defaultName = Array.isArray(rawParams.defaultName)
+    ? rawParams.defaultName[0]
+    : rawParams.defaultName;
+
   const { places, refresh } = useDataStore();
 
-  const [name, setName] = useState('');
+  const [name, setName] = useState(defaultName ?? '');
   const [nameError, setNameError] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [selectedPlace, setSelectedPlace] = useState<{ id: string; name: string } | null>(null);
@@ -36,8 +38,6 @@ export default function NewItemScreen() {
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [placePicker, setPlacePicker] = useState(false);
-
-  const recentPlaces = [...places].sort((a, b) => b.updatedAt - a.updatedAt);
 
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -151,7 +151,7 @@ export default function NewItemScreen() {
       <Field label="Item name" required error={nameError}>
         <TextInput
           style={[styles.input, nameError ? styles.inputError : null]}
-          placeholder="e.g. Blue umbrella"
+          placeholder="e.g. Drill"
           placeholderTextColor={colors.textTertiary}
           value={name}
           onChangeText={(t) => {
@@ -159,12 +159,12 @@ export default function NewItemScreen() {
             if (nameError) setNameError('');
           }}
           autoCapitalize="words"
-          autoFocus
+          autoFocus={!defaultName}
         />
       </Field>
 
-      {/* Place */}
-      <Field label="Place">
+      {/* Save location */}
+      <Field label="Save location">
         <TouchableOpacity
           style={styles.placeSelector}
           onPress={() => setPlacePicker(true)}
@@ -173,7 +173,7 @@ export default function NewItemScreen() {
           <Text
             style={selectedPlace ? styles.placeSelectorValue : styles.placeSelectorPlaceholder}
           >
-            {selectedPlace ? selectedPlace.name : 'Choose a place (optional)'}
+            {selectedPlace ? selectedPlace.name : 'Not set'}
           </Text>
         </TouchableOpacity>
       </Field>
@@ -206,39 +206,21 @@ export default function NewItemScreen() {
 
       {/* CTA */}
       <View style={styles.cta}>
-        <Button label="Add item" onPress={handleSave} loading={saving} />
+        <Button label="Save item" onPress={handleSave} loading={saving} />
         <Button label="Cancel" onPress={() => router.back()} variant="ghost" />
       </View>
 
-      {/* Place picker modal */}
-      <Modal visible={placePicker} transparent animationType="slide">
-        <Pressable style={styles.modalOverlay} onPress={() => setPlacePicker(false)}>
-          <Pressable style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Choose a place</Text>
-            {recentPlaces.length === 0 ? (
-              <Text style={styles.noPlacesText}>No places yet. Create one first.</Text>
-            ) : (
-              <FlatList
-                data={recentPlaces}
-                keyExtractor={(p) => p.id}
-                renderItem={({ item: place }) => (
-                  <EntityCard
-                    title={place.name}
-                    subtitle={place.room}
-                    photoUri={place.photoUri}
-                    onPress={() => {
-                      setSelectedPlace({ id: place.id, name: place.name });
-                      setPlacePicker(false);
-                    }}
-                  />
-                )}
-                style={styles.placeList}
-              />
-            )}
-            <Button label="Cancel" onPress={() => setPlacePicker(false)} variant="ghost" />
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {placePicker ? (
+        <PlacePicker
+          places={places}
+          onSelect={(place) => {
+            setSelectedPlace(place);
+            setPlacePicker(false);
+          }}
+          onDismiss={() => setPlacePicker(false)}
+          autoFocusSearch
+        />
+      ) : null}
     </FormShell>
   );
 }
@@ -315,32 +297,5 @@ const styles = StyleSheet.create({
   },
   cta: {
     gap: spacing.sm,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    backgroundColor: colors.background,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    padding: spacing.lg,
-    paddingBottom: spacing.xxl,
-    gap: spacing.md,
-    maxHeight: '70%',
-  },
-  modalTitle: {
-    ...typography.h3,
-    color: colors.textPrimary,
-  },
-  noPlacesText: {
-    ...typography.body,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    paddingVertical: spacing.lg,
-  },
-  placeList: {
-    flexGrow: 0,
   },
 });
