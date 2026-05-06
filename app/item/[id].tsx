@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import * as FileSystem from 'expo-file-system';
 import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { Button } from '../../src/ui/Button';
@@ -7,6 +8,7 @@ import { IconButton } from '../../src/ui/IconButton';
 import { NoPhotoPlaceholder } from '../../src/ui/NoPhotoPlaceholder';
 import { PlacePicker } from '../../src/ui/PlacePicker';
 import { Toast } from '../../src/ui/Toast';
+import { ConfirmationModal } from '../../src/ui/ChoiceModal';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
 import { formatPlaceLabel } from '../../src/utils/placeLabel';
@@ -20,6 +22,8 @@ import {
 } from '../../src/repositories/movements';
 import { createPlacement } from '../../src/repositories/placements';
 import { markPlaceUsed } from '../../src/repositories/places';
+import { deleteItem } from '../../src/repositories/items';
+import { setPendingToast } from '../../src/stores/pendingToast';
 
 export default function ItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -43,6 +47,7 @@ export default function ItemDetailScreen() {
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [undoMovementId, setUndoMovementId] = useState<string | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -109,6 +114,20 @@ export default function ItemDetailScreen() {
     setToastVisible(false);
   }
 
+  async function handleConfirmDeleteItem() {
+    if (!item) return;
+    setDeleteConfirm(false);
+    const { photoUri } = await deleteItem(item.id);
+    if (photoUri) {
+      try {
+        await FileSystem.deleteAsync(photoUri, { idempotent: true });
+      } catch {}
+    }
+    setPendingToast('Item deleted');
+    await refresh();
+    router.back();
+  }
+
   if (!item) {
     return (
       <View style={styles.center}>
@@ -123,10 +142,17 @@ export default function ItemDetailScreen() {
         options={{
           title: item.name,
           headerRight: () => (
-            <IconButton
-              name="pencil-outline"
-              onPress={() => router.push({ pathname: '/edit-item', params: { id: item.id } })}
-            />
+            <View style={styles.headerRight}>
+              <IconButton
+                name="pencil-outline"
+                onPress={() => router.push({ pathname: '/edit-item', params: { id: item.id } })}
+              />
+              <IconButton
+                name="trash-outline"
+                color={colors.textTertiary}
+                onPress={() => setDeleteConfirm(true)}
+              />
+            </View>
           ),
         }}
       />
@@ -256,6 +282,16 @@ export default function ItemDetailScreen() {
         onDismiss={() => { setToastVisible(false); setUndoMovementId(null); }}
         onUndo={undoMovementId ? handleUndo : undefined}
       />
+
+      <ConfirmationModal
+        visible={deleteConfirm}
+        title="Delete item?"
+        body="This will permanently remove this item from the organizer."
+        primaryLabel="Delete item"
+        primaryVariant="destructive"
+        onPrimary={handleConfirmDeleteItem}
+        onSecondary={() => setDeleteConfirm(false)}
+      />
     </>
   );
 }
@@ -265,6 +301,7 @@ const styles = StyleSheet.create({
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   notFoundText: { ...typography.body, color: colors.textTertiary },
+  headerRight: { flexDirection: 'row', alignItems: 'center' },
   itemPhoto: { width: '100%', height: 200, borderRadius: radius.md, resizeMode: 'cover' },
   metaCard: {
     backgroundColor: colors.surface,

@@ -29,6 +29,8 @@ import { NoPhotoPlaceholder } from '../../src/ui/NoPhotoPlaceholder';
 import { EntityCard } from '../../src/ui/EntityCard';
 import { EmptyState } from '../../src/ui/EmptyState';
 import { Toast } from '../../src/ui/Toast';
+import { DeletePlaceFlow } from '../../src/ui/DeletePlaceFlow';
+import { setPendingToast, consumePendingToast } from '../../src/stores/pendingToast';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
 import { formatPlaceLabel } from '../../src/utils/placeLabel';
@@ -41,7 +43,7 @@ export default function PlaceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const placeId = Array.isArray(id) ? id[0] : id;
 
-  const { places, searchIndex, items, refresh, inHandMap } = useDataStore();
+  const { places, searchIndex, items, placements, refresh, inHandMap } = useDataStore();
 
   const place = places.find((p) => p.id === placeId);
   const placesById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
@@ -67,10 +69,16 @@ export default function PlaceDetailScreen() {
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [undoMovementIds, setUndoMovementIds] = useState<string[]>([]);
+  const [deleteFlowPlaceId, setDeleteFlowPlaceId] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       loadTaken();
+      const pending = consumePendingToast();
+      if (pending) {
+        setToastMessage(pending);
+        setToastVisible(true);
+      }
     }, [placeId]),
   );
 
@@ -181,6 +189,11 @@ export default function PlaceDetailScreen() {
               <IconButton
                 name="pencil-outline"
                 onPress={() => router.push({ pathname: '/edit-place', params: { id: place.id } })}
+              />
+              <IconButton
+                name="trash-outline"
+                color={colors.textTertiary}
+                onPress={() => setDeleteFlowPlaceId(place.id)}
               />
             </View>
           ),
@@ -387,6 +400,20 @@ export default function PlaceDetailScreen() {
         visible={toastVisible}
         onDismiss={() => { setToastVisible(false); setUndoMovementIds([]); }}
         onUndo={undoMovementIds.length > 0 ? handleUndoTake : undefined}
+      />
+
+      <DeletePlaceFlow
+        placeId={deleteFlowPlaceId}
+        places={places}
+        inHandMap={inHandMap}
+        placements={placements}
+        onDismiss={() => setDeleteFlowPlaceId(null)}
+        onDeleted={async () => {
+          setDeleteFlowPlaceId(null);
+          setPendingToast('Place deleted');
+          await refresh();
+          router.back();
+        }}
       />
     </>
   );

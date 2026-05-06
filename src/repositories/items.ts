@@ -1,6 +1,6 @@
 import { getDb } from '../db/client';
 import { normalizeText } from '../search/normalize';
-import { syncItemToFts } from '../db/fts';
+import { syncItemToFts, deleteItemFromFts } from '../db/fts';
 
 export interface Item {
   id: string;
@@ -127,6 +127,27 @@ export async function updateItem(
     ],
   );
   await syncItemToFts({ id, name: data.name.trim(), normalizedName: normalized, notes: data.notes?.trim() });
+}
+
+/**
+ * Hard-deletes an item: clears placements + movements + FTS. Returns the photo URI
+ * (if any) so the caller can clean up the file.
+ */
+export async function deleteItem(id: string): Promise<{ photoUri: string | null }> {
+  const db = await getDb();
+  let photoUri: string | null = null;
+  await db.withTransactionAsync(async () => {
+    const row = await db.getFirstAsync<{ photo_uri: string | null }>(
+      'SELECT photo_uri FROM items WHERE id = ?',
+      [id],
+    );
+    photoUri = row?.photo_uri ?? null;
+    await db.runAsync('DELETE FROM item_movements WHERE item_id = ?', [id]);
+    await db.runAsync('DELETE FROM placements WHERE item_id = ?', [id]);
+    await db.runAsync('DELETE FROM items WHERE id = ?', [id]);
+  });
+  await deleteItemFromFts(id);
+  return { photoUri };
 }
 
 export async function getItemById(id: string): Promise<Item | null> {

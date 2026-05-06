@@ -8,6 +8,7 @@ export const colors = {
   textTertiary: '#9B9590',
   accent: '#2D7D46',
   accentLight: '#E8F4EC',
+  destructive: '#B0413E',
   white: '#FFFFFF',
 };
 
