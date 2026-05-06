@@ -8,6 +8,7 @@ import {
   Image,
   Alert,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -16,6 +17,7 @@ import { useDataStore } from '../src/stores/useDataStore';
 import { Button } from '../src/ui/Button';
 import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
 import { FormShell, Field } from '../src/ui/FormShell';
+import { ConfirmationModal } from '../src/ui/ChoiceModal';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
 
 export default function EditItemScreen() {
@@ -29,6 +31,8 @@ export default function EditItemScreen() {
   const [nameError, setNameError] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(item?.photoUri ?? null);
   const [photoChanged, setPhotoChanged] = useState(false);
+  const [pendingPhotoDeletes, setPendingPhotoDeletes] = useState<string[]>([]);
+  const [photoDeleteConfirm, setPhotoDeleteConfirm] = useState(false);
   const [category, setCategory] = useState(item?.category ?? '');
   const [notes, setNotes] = useState(item?.notes ?? '');
   const [saving, setSaving] = useState(false);
@@ -51,9 +55,23 @@ export default function EditItemScreen() {
       quality: 0.7,
     });
     if (!result.canceled && result.assets[0]) {
+      maybeStashCurrentForDelete();
       setPhotoUri(result.assets[0].uri);
       setPhotoChanged(true);
     }
+  }
+
+  function maybeStashCurrentForDelete() {
+    if (photoUri && photoUri === item?.photoUri) {
+      setPendingPhotoDeletes((prev) => (prev.includes(photoUri) ? prev : [...prev, photoUri]));
+    }
+  }
+
+  function handleConfirmDeletePhoto() {
+    setPhotoDeleteConfirm(false);
+    maybeStashCurrentForDelete();
+    setPhotoUri(null);
+    setPhotoChanged(true);
   }
 
   async function takePhoto() {
@@ -69,6 +87,7 @@ export default function EditItemScreen() {
         quality: 0.7,
       });
       if (!result.canceled && result.assets[0]) {
+        maybeStashCurrentForDelete();
         setPhotoUri(result.assets[0].uri);
         setPhotoChanged(true);
       }
@@ -103,6 +122,10 @@ export default function EditItemScreen() {
         notes: notes.trim() || undefined,
       });
 
+      await Promise.all(
+        pendingPhotoDeletes.map((uri) => FileSystem.deleteAsync(uri, { idempotent: true })),
+      );
+
       await refresh();
       router.back();
     } finally {
@@ -115,10 +138,20 @@ export default function EditItemScreen() {
       {/* Photo */}
       <View style={styles.photoSection}>
         {photoUri ? (
-          <TouchableOpacity style={styles.photoWrapper} onPress={pickFromLibrary}>
-            <Image source={{ uri: photoUri }} style={styles.photo} />
+          <View style={styles.photoWrapper}>
+            <TouchableOpacity onPress={pickFromLibrary} activeOpacity={0.85}>
+              <Image source={{ uri: photoUri }} style={styles.photo} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.photoDeleteBtn}
+              onPress={() => setPhotoDeleteConfirm(true)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Delete photo"
+            >
+              <Ionicons name="trash-outline" size={16} color={colors.white} />
+            </TouchableOpacity>
             <Text style={styles.changePhotoText}>Tap to change</Text>
-          </TouchableOpacity>
+          </View>
         ) : (
           <View style={styles.photoEmpty}>
             <NoPhotoPlaceholder size={100} />
@@ -180,6 +213,16 @@ export default function EditItemScreen() {
         <Button label="Save" onPress={handleSave} loading={saving} />
         <Button label="Cancel" onPress={() => router.back()} variant="ghost" />
       </View>
+
+      <ConfirmationModal
+        visible={photoDeleteConfirm}
+        title="Delete photo?"
+        body="This photo will be permanently removed."
+        primaryLabel="Delete photo"
+        primaryVariant="destructive"
+        onPrimary={handleConfirmDeletePhoto}
+        onSecondary={() => setPhotoDeleteConfirm(false)}
+      />
     </FormShell>
   );
 }
@@ -200,12 +243,24 @@ const styles = StyleSheet.create({
   photoWrapper: {
     alignItems: 'center',
     gap: spacing.xs,
+    position: 'relative',
   },
   photo: {
     width: 120,
     height: 120,
     borderRadius: radius.md,
     resizeMode: 'cover',
+  },
+  photoDeleteBtn: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    backgroundColor: colors.destructive,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   changePhotoText: {
     ...typography.caption,
