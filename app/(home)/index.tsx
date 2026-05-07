@@ -71,7 +71,7 @@ export default function HomeScreen() {
   );
 
   const tab: Tab = tabIndex === 0 ? 'items' : tabIndex === 1 ? 'places' : 'in_hand';
-  const { searchIndex, places, items, refresh, inHandMap } = useDataStore();
+  const { searchIndex, places, items, placements, refresh, inHandMap } = useDataStore();
 
   // On cold start only: land on In Hand if items are already in hand.
   // A ref prevents this from re-triggering on subsequent focus events.
