@@ -196,10 +196,21 @@ export default function HomeScreen() {
 
   // In-hand items: items whose id is in inHandMap
   const inHandItems = useMemo(() => {
+    const latestPlacementByItem = new Map<string, import('../../src/repositories/placements').Placement>();
+    for (const placement of placements) {
+      const existing = latestPlacementByItem.get(placement.itemId);
+      if (!existing || placement.savedAt > existing.savedAt) {
+        latestPlacementByItem.set(placement.itemId, placement);
+      }
+    }
     return items
       .filter((i) => inHandMap.has(i.id))
-      .map((i) => ({ item: i, movement: inHandMap.get(i.id)! }));
-  }, [items, inHandMap]);
+      .map((i) => {
+        const latestPlacement = latestPlacementByItem.get(i.id);
+        const savedPlace = latestPlacement ? placesById.get(latestPlacement.placeId) : undefined;
+        return { item: i, movement: inHandMap.get(i.id)!, savedPlace };
+      });
+  }, [items, inHandMap, placements, placesById]);
 
   // First-run screen when no data at all
   const showFirstRun =
@@ -348,7 +359,11 @@ export default function HomeScreen() {
 // ─── In Hand tab ─────────────────────────────────────────────────────────────
 
 interface InHandTabProps {
-  inHandItems: Array<{ item: import('../../src/repositories/items').Item; movement: Movement }>;
+  inHandItems: Array<{
+    item: import('../../src/repositories/items').Item;
+    movement: Movement;
+    savedPlace?: Place;
+  }>;
   placesById: Map<string, Place>;
   onReturn: (movement: Movement, itemName: string) => void;
   onPlaceElsewhere: (itemId: string) => void;
@@ -373,10 +388,10 @@ function InHandTab({ inHandItems, placesById, onReturn, onPlaceElsewhere }: InHa
       key="inhand-list"
       data={inHandItems}
       keyExtractor={({ item }) => item.id}
-      renderItem={({ item: { item, movement } }) => {
+      renderItem={({ item: { item, movement, savedPlace } }) => {
         const takenFrom = movement.takenFromPlaceId ? placesById.get(movement.takenFromPlaceId) : undefined;
         const fromLabel = takenFrom ? formatPlaceLabel(takenFrom, placesById) : null;
-        const returnLabel = `Return to ${takenFrom?.name ?? 'its place'}`;
+        const returnLabel = `Return to ${savedPlace?.name ?? takenFrom?.name ?? 'its place'}`;
         return (
           <View style={styles.inHandRow}>
             <TouchableOpacity

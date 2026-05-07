@@ -151,7 +151,7 @@ export default function ItemDetailScreen() {
     );
   }
 
-  const returnLabel = `Return to ${takenFromPlace?.name ?? 'its place'}`;
+  const returnLabel = `Return to ${currentPlace?.name ?? takenFromPlace?.name ?? 'its place'}`;
 
   return (
     <>
