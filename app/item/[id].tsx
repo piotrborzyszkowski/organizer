@@ -71,7 +71,7 @@ export default function ItemDetailScreen() {
     setMovement(m);
     await refresh();
     setUndoMovementId(m.id);
-    setToastMessage(`In hand · ${item.name}`);
+    setToastMessage('Item is now in hand.');
     setToastVisible(true);
   }
 
@@ -85,9 +85,9 @@ export default function ItemDetailScreen() {
     setMovement({ ...result, state: 'placed' });
     await refresh();
     const targetPlace = result.resolvedPlaceId ? placeMap.get(result.resolvedPlaceId) : undefined;
-    const label = targetPlace ? targetPlace.name : 'its place';
+    const label = targetPlace ? targetPlace.name : 'origin';
     setUndoMovementId(result.id);
-    setToastMessage(`Returned to ${label}`);
+    setToastMessage(`Item returned to ${label}.`);
     setToastVisible(true);
   }
 
@@ -102,7 +102,7 @@ export default function ItemDetailScreen() {
     const targetPlace = placeMap.get(newPlace.id);
     const label = targetPlace ? targetPlace.name : newPlace.name;
     setUndoMovementId(m.id);
-    setToastMessage(`Placed in ${label}`);
+    setToastMessage('Location updated.');
     setToastVisible(true);
   }
 
@@ -187,7 +187,7 @@ export default function ItemDetailScreen() {
               </View>
               {takenFromPlace ? (
                 <Text style={styles.takenFromText}>
-                  Taken from{' '}
+                  from{' '}
                   <Text
                     style={styles.takenFromLink}
                     onPress={() => router.push(`/place/${takenFromPlace.id}`)}
@@ -258,7 +258,7 @@ export default function ItemDetailScreen() {
         {isInHand ? (
           <View style={[styles.inHandFooter, { paddingBottom: 16 + insets.bottom }]}>
             <Button
-              label={takenFromPlace ? 'Put in place' : 'Set location'}
+              label="Set location"
               onPress={() => setPlacePickerVisible(true)}
             />
             {takenFromPlace ? (

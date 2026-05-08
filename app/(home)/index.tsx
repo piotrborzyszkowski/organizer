@@ -126,10 +126,10 @@ export default function HomeScreen() {
     }
     await refresh();
     const targetPlace = placesById.get(result.resolvedPlaceId ?? '');
-    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : 'its place';
+    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : 'origin';
     setUndoMovementId(result.id);
     setUndoInfo(null);
-    setToastMessage(`Returned to ${label}`);
+    setToastMessage(`Item returned to ${label}.`);
     setToastVisible(true);
   }
 
@@ -141,11 +141,9 @@ export default function HomeScreen() {
     await markPlaceUsed(newPlace.id);
     setPlaceElsewhereItemId(null);
     await refresh();
-    const targetPlace = placesById.get(newPlace.id);
-    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : newPlace.name;
     setUndoMovementId(result.id);
     setUndoInfo(null);
-    setToastMessage(`Placed in ${label}`);
+    setToastMessage('Location updated.');
     setToastVisible(true);
   }
 
@@ -265,6 +263,7 @@ export default function HomeScreen() {
           mode={viewMode}
           onModeChange={setViewMode}
           placesById={placesById}
+          inHandMap={inHandMap}
           hasPlaces={places.length > 0}
           selectedIds={selectedIds}
           onToggleSelect={(id) => {
@@ -379,7 +378,9 @@ function InHandTab({ inHandItems, placesById, onReturn, onPlaceElsewhere }: InHa
       renderItem={({ item: { item, movement } }) => {
         const takenFrom = movement.takenFromPlaceId ? placesById.get(movement.takenFromPlaceId) : undefined;
         const hasOrigin = takenFrom !== undefined;
-        const fromLabel = hasOrigin ? formatPlaceLabel(takenFrom!, placesById) : null;
+        const statusLabel = hasOrigin
+          ? `In hand · from ${formatPlaceLabel(takenFrom!, placesById)}`
+          : 'In hand';
         return (
           <View style={styles.inHandRow}>
             <TouchableOpacity
@@ -388,18 +389,14 @@ function InHandTab({ inHandItems, placesById, onReturn, onPlaceElsewhere }: InHa
               activeOpacity={0.7}
             >
               <Text style={styles.inHandItemName}>{item.name}</Text>
-              {fromLabel ? (
-                <Text style={styles.inHandFromLabel}>from {fromLabel}</Text>
-              ) : null}
+              <Text style={styles.inHandFromLabel}>{statusLabel}</Text>
             </TouchableOpacity>
             <View style={styles.inHandActions}>
               <TouchableOpacity
                 style={styles.placeBtn}
                 onPress={() => onPlaceElsewhere(item.id)}
               >
-                <Text style={styles.placeBtnText} numberOfLines={1}>
-                  {hasOrigin ? 'Put in place' : 'Set location'}
-                </Text>
+                <Text style={styles.placeBtnText} numberOfLines={1}>Set location</Text>
               </TouchableOpacity>
               {hasOrigin ? (
                 <TouchableOpacity
@@ -434,6 +431,7 @@ interface ItemsTabProps {
   mode: 'list' | 'grid';
   onModeChange: (m: 'list' | 'grid') => void;
   placesById: Map<string, import('../../src/repositories/places').Place>;
+  inHandMap: Map<string, Movement>;
   hasPlaces: boolean;
   selectedIds: Set<string>;
   onToggleSelect: (id: string) => void;
@@ -449,16 +447,21 @@ function ItemsTab({
   mode,
   onModeChange,
   placesById,
+  inHandMap,
   hasPlaces,
   selectedIds,
   onToggleSelect,
   onLongPress,
 }: ItemsTabProps) {
   function itemSubtitle(item: RankableItem): string {
-    if (!item.currentPlaceId) return 'No location saved';
+    const movement = inHandMap.get(item.id);
+    if (movement) {
+      const origin = movement.takenFromPlaceId ? placesById.get(movement.takenFromPlaceId) : undefined;
+      return origin ? `In hand · from ${formatPlaceLabel(origin, placesById)}` : 'In hand';
+    }
+    if (!item.currentPlaceId) return 'In hand';
     const place = placesById.get(item.currentPlaceId);
-    if (!place) return item.currentPlaceName ?? 'Unknown';
-    return formatPlaceLabel(place, placesById);
+    return `Stored in ${place ? formatPlaceLabel(place, placesById) : (item.currentPlaceName ?? 'Unknown')}`;
   }
 
   const header = (
