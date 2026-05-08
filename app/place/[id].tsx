@@ -342,7 +342,7 @@ export default function PlaceDetailScreen() {
             {readyToPutHere.map((entry) => {
               const sourceLabel = entry.sourcePlace
                 ? `From ${formatPlaceLabel(entry.sourcePlace, placesById)}`
-                : 'From unknown place';
+                : null;
               return (
                 <TouchableOpacity
                   key={entry.item.id}
@@ -359,7 +359,7 @@ export default function PlaceDetailScreen() {
                   </View>
                   <View style={styles.readyInfo}>
                     <Text style={styles.readyItemName} numberOfLines={1}>{entry.item.name}</Text>
-                    <Text style={styles.readyFromLabel} numberOfLines={1}>{sourceLabel}</Text>
+                    {sourceLabel ? <Text style={styles.readyFromLabel} numberOfLines={1}>{sourceLabel}</Text> : null}
                   </View>
                   <TouchableOpacity
                     style={styles.putHereBtn}
