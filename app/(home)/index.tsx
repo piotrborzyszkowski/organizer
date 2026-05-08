@@ -71,7 +71,7 @@ export default function HomeScreen() {
   );
 
   const tab: Tab = tabIndex === 0 ? 'items' : tabIndex === 1 ? 'places' : 'in_hand';
-  const { searchIndex, places, items, placements, refresh, inHandMap } = useDataStore();
+  const { searchIndex, places, items, refresh, inHandMap } = useDataStore();
 
   // On cold start only: land on In Hand if items are already in hand.
   // A ref prevents this from re-triggering on subsequent focus events.
@@ -196,21 +196,10 @@ export default function HomeScreen() {
 
   // In-hand items: items whose id is in inHandMap
   const inHandItems = useMemo(() => {
-    const latestPlacementByItem = new Map<string, import('../../src/repositories/placements').Placement>();
-    for (const placement of placements) {
-      const existing = latestPlacementByItem.get(placement.itemId);
-      if (!existing || placement.savedAt > existing.savedAt) {
-        latestPlacementByItem.set(placement.itemId, placement);
-      }
-    }
     return items
       .filter((i) => inHandMap.has(i.id))
-      .map((i) => {
-        const latestPlacement = latestPlacementByItem.get(i.id);
-        const savedPlace = latestPlacement ? placesById.get(latestPlacement.placeId) : undefined;
-        return { item: i, movement: inHandMap.get(i.id)!, savedPlace };
-      });
-  }, [items, inHandMap, placements, placesById]);
+      .map((i) => ({ item: i, movement: inHandMap.get(i.id)! }));
+  }, [items, inHandMap]);
 
   // First-run screen when no data at all
   const showFirstRun =
@@ -362,7 +351,6 @@ interface InHandTabProps {
   inHandItems: Array<{
     item: import('../../src/repositories/items').Item;
     movement: Movement;
-    savedPlace?: Place;
   }>;
   placesById: Map<string, Place>;
   onReturn: (movement: Movement, itemName: string) => void;
@@ -388,10 +376,10 @@ function InHandTab({ inHandItems, placesById, onReturn, onPlaceElsewhere }: InHa
       key="inhand-list"
       data={inHandItems}
       keyExtractor={({ item }) => item.id}
-      renderItem={({ item: { item, movement, savedPlace } }) => {
+      renderItem={({ item: { item, movement } }) => {
         const takenFrom = movement.takenFromPlaceId ? placesById.get(movement.takenFromPlaceId) : undefined;
-        const fromLabel = takenFrom ? formatPlaceLabel(takenFrom, placesById) : null;
-        const returnLabel = `Return to ${savedPlace?.name ?? takenFrom?.name ?? 'its place'}`;
+        const hasOrigin = takenFrom !== undefined;
+        const fromLabel = hasOrigin ? formatPlaceLabel(takenFrom!, placesById) : null;
         return (
           <View style={styles.inHandRow}>
             <TouchableOpacity
@@ -406,17 +394,23 @@ function InHandTab({ inHandItems, placesById, onReturn, onPlaceElsewhere }: InHa
             </TouchableOpacity>
             <View style={styles.inHandActions}>
               <TouchableOpacity
-                style={styles.returnBtn}
-                onPress={() => onReturn(movement, item.name)}
-              >
-                <Text style={styles.returnBtnText} numberOfLines={1}>{returnLabel}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.placeElsewhereBtn}
+                style={styles.placeBtn}
                 onPress={() => onPlaceElsewhere(item.id)}
               >
-                <Text style={styles.placeElsewhereBtnText}>Place elsewhere</Text>
+                <Text style={styles.placeBtnText} numberOfLines={1}>
+                  {hasOrigin ? 'Put in place' : 'Set location'}
+                </Text>
               </TouchableOpacity>
+              {hasOrigin ? (
+                <TouchableOpacity
+                  style={styles.returnBtn}
+                  onPress={() => onReturn(movement, item.name)}
+                >
+                  <Text style={styles.returnBtnText} numberOfLines={1}>
+                    Return to {takenFrom!.name}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
         );
@@ -792,25 +786,25 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     gap: spacing.sm,
   },
-  returnBtn: {
+  placeBtn: {
     backgroundColor: colors.accent,
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     alignItems: 'center',
   },
-  returnBtnText: {
+  placeBtnText: {
     ...typography.label,
     color: colors.surface,
     fontWeight: '600',
   },
-  placeElsewhereBtn: {
+  returnBtn: {
     borderRadius: radius.sm,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
     alignItems: 'center',
   },
-  placeElsewhereBtnText: {
+  returnBtnText: {
     ...typography.label,
     color: colors.textSecondary,
   },

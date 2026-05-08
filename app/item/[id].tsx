@@ -46,7 +46,6 @@ export default function ItemDetailScreen() {
 
   const [movement, setMovement] = useState<Movement | null>(null);
   const [placePickerVisible, setPlacePickerVisible] = useState(false);
-  const [saveLocationPickerVisible, setSaveLocationPickerVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [undoMovementId, setUndoMovementId] = useState<string | null>(null);
@@ -107,18 +106,6 @@ export default function ItemDetailScreen() {
     setToastVisible(true);
   }
 
-  async function handleSaveNewLocation(newPlace: { id: string; name: string }) {
-    if (!item) return;
-    setSaveLocationPickerVisible(false);
-    await createPlacement(item.id, newPlace.id);
-    await markPlaceUsed(newPlace.id);
-    await refresh();
-    const targetPlace = placeMap.get(newPlace.id);
-    const label = targetPlace ? targetPlace.name : newPlace.name;
-    setToastMessage(`Saved to ${label}`);
-    setToastVisible(true);
-  }
-
   async function handleUndo() {
     if (!undoMovementId) return;
     await deleteMovement(undoMovementId);
@@ -150,8 +137,6 @@ export default function ItemDetailScreen() {
       </View>
     );
   }
-
-  const returnLabel = `Return to ${currentPlace?.name ?? takenFromPlace?.name ?? 'its place'}`;
 
   return (
     <>
@@ -214,6 +199,13 @@ export default function ItemDetailScreen() {
             </View>
           ) : currentPlace ? (
             <View style={styles.currentCard}>
+              <View style={styles.storedBadgeRow}>
+                <View style={styles.storedBadge}>
+                  <Text style={styles.storedBadgeText}>
+                    Stored in {formatPlaceLabel(currentPlace, placesById)}
+                  </Text>
+                </View>
+              </View>
               {currentPlace.photoUri ? (
                 <Image source={{ uri: currentPlace.photoUri }} style={styles.currentPhoto} />
               ) : (
@@ -229,21 +221,11 @@ export default function ItemDetailScreen() {
                 Updated {formatRelativeTime(currentPlacement.savedAt)}
               </Text>
             </View>
-          ) : (
-            <View style={styles.noLocation}>
-              <Text style={styles.noLocationText}>No location saved yet</Text>
-            </View>
-          )}
+          ) : null}
 
-          {/* Take / Save new location */}
+          {/* Take into hand */}
           {isInHand ? null : (
-            <>
-              <Button label="Take" variant="secondary" onPress={handleTake} />
-              <Button
-                label="Save new location"
-                onPress={() => setSaveLocationPickerVisible(true)}
-              />
-            </>
+            <Button label="Take into hand" onPress={handleTake} />
           )}
 
           {/* History */}
@@ -276,14 +258,16 @@ export default function ItemDetailScreen() {
         {isInHand ? (
           <View style={[styles.inHandFooter, { paddingBottom: 16 + insets.bottom }]}>
             <Button
-              label={returnLabel}
-              onPress={handleReturn}
-            />
-            <Button
-              label="Place elsewhere"
-              variant="secondary"
+              label={takenFromPlace ? 'Put in place' : 'Set location'}
               onPress={() => setPlacePickerVisible(true)}
             />
+            {takenFromPlace ? (
+              <Button
+                label={`Return to ${takenFromPlace.name}`}
+                variant="secondary"
+                onPress={handleReturn}
+              />
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -293,15 +277,6 @@ export default function ItemDetailScreen() {
           places={places}
           onSelect={handlePlaceElsewhere}
           onDismiss={() => setPlacePickerVisible(false)}
-        />
-      ) : null}
-
-      {saveLocationPickerVisible ? (
-        <PlacePicker
-          places={places}
-          onSelect={handleSaveNewLocation}
-          onDismiss={() => setSaveLocationPickerVisible(false)}
-          autoFocusSearch
         />
       ) : null}
 
@@ -370,6 +345,14 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     gap: 12,
   },
+  storedBadgeRow: { flexDirection: 'row', alignSelf: 'stretch', marginBottom: spacing.xs },
+  storedBadge: {
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  storedBadgeText: { ...typography.label, color: colors.textSecondary, fontWeight: '600' },
   currentCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
@@ -381,13 +364,6 @@ const styles = StyleSheet.create({
   currentPlaceName: { ...typography.h2, color: colors.textPrimary, textAlign: 'center' },
   currentNotes: { ...typography.bodySmall, color: colors.textSecondary, textAlign: 'center' },
   currentTime: { ...typography.caption, color: colors.textTertiary, marginTop: spacing.xs },
-  noLocation: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: spacing.xl,
-    alignItems: 'center',
-  },
-  noLocationText: { ...typography.body, color: colors.textTertiary, fontStyle: 'italic' },
   historySection: { gap: spacing.md },
   historyTitle: { ...typography.h3, color: colors.textSecondary },
   historyRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },

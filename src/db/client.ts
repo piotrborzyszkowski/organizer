@@ -1,5 +1,5 @@
 import * as SQLite from 'expo-sqlite';
-import { SCHEMA_STATEMENTS, MIGRATION_STATEMENTS, MOVEMENT_SCHEMA, MOVEMENT_INDEXES } from './schema';
+import { SCHEMA_STATEMENTS, MIGRATION_STATEMENTS, MOVEMENT_SCHEMA, MOVEMENT_INDEXES, DATA_MIGRATION_STATEMENTS } from './schema';
 
 let _db: SQLite.SQLiteDatabase | null = null;
 
@@ -18,6 +18,9 @@ export async function getDb(): Promise<SQLite.SQLiteDatabase> {
   }
   await _db.execAsync(MOVEMENT_SCHEMA);
   for (const stmt of MOVEMENT_INDEXES) {
+    await _db.execAsync(stmt);
+  }
+  for (const stmt of DATA_MIGRATION_STATEMENTS) {
     await _db.execAsync(stmt);
   }
   return _db;
