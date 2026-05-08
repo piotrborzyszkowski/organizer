@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system';
 import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router';
 import { useDataStore } from '../../src/stores/useDataStore';
@@ -29,6 +30,7 @@ export default function ItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const itemId = Array.isArray(id) ? id[0] : id;
   const { items, places, placements, refresh } = useDataStore();
+  const insets = useSafeAreaInsets();
 
   const item = items.find((i) => i.id === itemId);
   const placeMap = new Map(places.map((p) => [p.id, p]));
@@ -44,6 +46,7 @@ export default function ItemDetailScreen() {
 
   const [movement, setMovement] = useState<Movement | null>(null);
   const [placePickerVisible, setPlacePickerVisible] = useState(false);
+  const [saveLocationPickerVisible, setSaveLocationPickerVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
   const [undoMovementId, setUndoMovementId] = useState<string | null>(null);
@@ -83,7 +86,7 @@ export default function ItemDetailScreen() {
     setMovement({ ...result, state: 'placed' });
     await refresh();
     const targetPlace = result.resolvedPlaceId ? placeMap.get(result.resolvedPlaceId) : undefined;
-    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : 'its place';
+    const label = targetPlace ? targetPlace.name : 'its place';
     setUndoMovementId(result.id);
     setToastMessage(`Returned to ${label}`);
     setToastVisible(true);
@@ -98,9 +101,21 @@ export default function ItemDetailScreen() {
     setMovement(m);
     await refresh();
     const targetPlace = placeMap.get(newPlace.id);
-    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : newPlace.name;
+    const label = targetPlace ? targetPlace.name : newPlace.name;
     setUndoMovementId(m.id);
     setToastMessage(`Placed in ${label}`);
+    setToastVisible(true);
+  }
+
+  async function handleSaveNewLocation(newPlace: { id: string; name: string }) {
+    if (!item) return;
+    setSaveLocationPickerVisible(false);
+    await createPlacement(item.id, newPlace.id);
+    await markPlaceUsed(newPlace.id);
+    await refresh();
+    const targetPlace = placeMap.get(newPlace.id);
+    const label = targetPlace ? targetPlace.name : newPlace.name;
+    setToastMessage(`Saved to ${label}`);
     setToastVisible(true);
   }
 
@@ -136,6 +151,8 @@ export default function ItemDetailScreen() {
     );
   }
 
+  const returnLabel = `Return to ${currentPlace?.name ?? takenFromPlace?.name ?? 'its place'}`;
+
   return (
     <>
       <Stack.Screen
@@ -156,45 +173,110 @@ export default function ItemDetailScreen() {
           ),
         }}
       />
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        {/* Item photo if available */}
-        {item.photoUri ? (
-          <Image source={{ uri: item.photoUri }} style={styles.itemPhoto} />
-        ) : null}
+      <View style={styles.root}>
+        <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+          {/* Item photo if available */}
+          {item.photoUri ? (
+            <Image source={{ uri: item.photoUri }} style={styles.itemPhoto} />
+          ) : null}
 
-        {/* Category / notes */}
-        {item.category || item.notes ? (
-          <View style={styles.metaCard}>
-            {item.category ? (
-              <Text style={styles.metaCategory}>{item.category}</Text>
-            ) : null}
-            {item.notes ? (
-              <Text style={styles.metaNotes}>{item.notes}</Text>
-            ) : null}
-          </View>
-        ) : null}
-
-        {/* In-hand state or current location */}
-        {isInHand ? (
-          <View style={styles.inHandCard}>
-            <View style={styles.inHandPillRow}>
-              <View style={styles.inHandPill}>
-                <Text style={styles.inHandPillText}>In hand</Text>
-              </View>
+          {/* Category / notes */}
+          {item.category || item.notes ? (
+            <View style={styles.metaCard}>
+              {item.category ? (
+                <Text style={styles.metaCategory}>{item.category}</Text>
+              ) : null}
+              {item.notes ? (
+                <Text style={styles.metaNotes}>{item.notes}</Text>
+              ) : null}
             </View>
-            {takenFromPlace ? (
-              <Text style={styles.takenFromText}>
-                Taken from{' '}
-                <Text
-                  style={styles.takenFromLink}
-                  onPress={() => router.push(`/place/${takenFromPlace.id}`)}
-                >
-                  {formatPlaceLabel(takenFromPlace, placesById)}
+          ) : null}
+
+          {/* In-hand state or current location */}
+          {isInHand ? (
+            <View style={styles.inHandCard}>
+              <View style={styles.inHandPillRow}>
+                <View style={styles.inHandPill}>
+                  <Text style={styles.inHandPillText}>In hand</Text>
+                </View>
+              </View>
+              {takenFromPlace ? (
+                <Text style={styles.takenFromText}>
+                  Taken from{' '}
+                  <Text
+                    style={styles.takenFromLink}
+                    onPress={() => router.push(`/place/${takenFromPlace.id}`)}
+                  >
+                    {formatPlaceLabel(takenFromPlace, placesById)}
+                  </Text>
                 </Text>
+              ) : null}
+            </View>
+          ) : currentPlace ? (
+            <View style={styles.currentCard}>
+              {currentPlace.photoUri ? (
+                <Image source={{ uri: currentPlace.photoUri }} style={styles.currentPhoto} />
+              ) : (
+                <NoPhotoPlaceholder size={100} />
+              )}
+              <Text style={styles.currentPlaceName}>
+                {formatPlaceLabel(currentPlace, placesById)}
               </Text>
-            ) : null}
+              {currentPlace.notes ? (
+                <Text style={styles.currentNotes}>{currentPlace.notes}</Text>
+              ) : null}
+              <Text style={styles.currentTime}>
+                Updated {formatRelativeTime(currentPlacement.savedAt)}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.noLocation}>
+              <Text style={styles.noLocationText}>No location saved yet</Text>
+            </View>
+          )}
+
+          {/* Take / Save new location */}
+          {isInHand ? null : (
+            <>
+              <Button label="Take" variant="secondary" onPress={handleTake} />
+              <Button
+                label="Save new location"
+                onPress={() => setSaveLocationPickerVisible(true)}
+              />
+            </>
+          )}
+
+          {/* History */}
+          {historyPlacements.length > 0 && (
+            <View style={styles.historySection}>
+              <Text style={styles.historyTitle}>History</Text>
+              {historyPlacements.map((placement) => {
+                const place = placeMap.get(placement.placeId);
+                return (
+                  <TouchableOpacity
+                    key={placement.id}
+                    style={styles.historyRow}
+                    onPress={() => place && router.push(`/place/${place.id}`)}
+                    activeOpacity={place ? 0.7 : 1}
+                  >
+                    <View style={styles.historyDot} />
+                    <View style={styles.historyInfo}>
+                      <Text style={styles.historyPlace}>{place?.name ?? 'Unknown place'}</Text>
+                      {place?.room ? <Text style={styles.historyRoom}>{place.room}</Text> : null}
+                      <Text style={styles.historyTime}>{formatRelativeTime(placement.savedAt)}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+        </ScrollView>
+
+        {/* Sticky in-hand footer */}
+        {isInHand ? (
+          <View style={[styles.inHandFooter, { paddingBottom: 16 + insets.bottom }]}>
             <Button
-              label={`Return to ${takenFromPlace ? formatPlaceLabel(takenFromPlace, placesById) : 'its place'}`}
+              label={returnLabel}
               onPress={handleReturn}
             />
             <Button
@@ -203,76 +285,23 @@ export default function ItemDetailScreen() {
               onPress={() => setPlacePickerVisible(true)}
             />
           </View>
-        ) : currentPlace ? (
-          <View style={styles.currentCard}>
-            {currentPlace.photoUri ? (
-              <Image source={{ uri: currentPlace.photoUri }} style={styles.currentPhoto} />
-            ) : (
-              <NoPhotoPlaceholder size={100} />
-            )}
-            <Text style={styles.currentPlaceName}>
-              {formatPlaceLabel(currentPlace, placesById)}
-            </Text>
-            {currentPlace.notes ? (
-              <Text style={styles.currentNotes}>{currentPlace.notes}</Text>
-            ) : null}
-            <Text style={styles.currentTime}>
-              Updated {formatRelativeTime(currentPlacement.savedAt)}
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.noLocation}>
-            <Text style={styles.noLocationText}>No location saved yet</Text>
-          </View>
-        )}
-
-        {/* Take / Save new location */}
-        {isInHand ? null : (
-          <>
-            <Button label="Take" variant="secondary" onPress={handleTake} />
-            <Button
-              label="Save new location"
-              onPress={() =>
-                router.push({
-                  pathname: '/quick-save',
-                  params: { itemId: item.id, itemName: item.name },
-                })
-              }
-            />
-          </>
-        )}
-
-        {/* History */}
-        {historyPlacements.length > 0 && (
-          <View style={styles.historySection}>
-            <Text style={styles.historyTitle}>History</Text>
-            {historyPlacements.map((placement) => {
-              const place = placeMap.get(placement.placeId);
-              return (
-                <TouchableOpacity
-                  key={placement.id}
-                  style={styles.historyRow}
-                  onPress={() => place && router.push(`/place/${place.id}`)}
-                  activeOpacity={place ? 0.7 : 1}
-                >
-                  <View style={styles.historyDot} />
-                  <View style={styles.historyInfo}>
-                    <Text style={styles.historyPlace}>{place?.name ?? 'Unknown place'}</Text>
-                    {place?.room ? <Text style={styles.historyRoom}>{place.room}</Text> : null}
-                    <Text style={styles.historyTime}>{formatRelativeTime(placement.savedAt)}</Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        )}
-      </ScrollView>
+        ) : null}
+      </View>
 
       {placePickerVisible ? (
         <PlacePicker
           places={places}
           onSelect={handlePlaceElsewhere}
           onDismiss={() => setPlacePickerVisible(false)}
+        />
+      ) : null}
+
+      {saveLocationPickerVisible ? (
+        <PlacePicker
+          places={places}
+          onSelect={handleSaveNewLocation}
+          onDismiss={() => setSaveLocationPickerVisible(false)}
+          autoFocusSearch
         />
       ) : null}
 
@@ -297,6 +326,7 @@ export default function ItemDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.background },
   container: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl, gap: spacing.lg },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
@@ -316,7 +346,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   metaNotes: { ...typography.bodySmall, color: colors.textSecondary },
-  // In-hand state card
   inHandCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
@@ -333,7 +362,14 @@ const styles = StyleSheet.create({
   inHandPillText: { ...typography.label, color: colors.accent, fontWeight: '600' },
   takenFromText: { ...typography.body, color: colors.textSecondary },
   takenFromLink: { color: colors.accent, textDecorationLine: 'underline' },
-  // Current location card
+  inHandFooter: {
+    paddingHorizontal: spacing.md,
+    paddingTop: 12,
+    backgroundColor: colors.background,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    gap: 12,
+  },
   currentCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
@@ -352,7 +388,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   noLocationText: { ...typography.body, color: colors.textTertiary, fontStyle: 'italic' },
-  // History
   historySection: { gap: spacing.md },
   historyTitle: { ...typography.h3, color: colors.textSecondary },
   historyRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },

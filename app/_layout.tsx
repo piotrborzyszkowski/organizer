@@ -34,10 +34,6 @@ export default function RootLayout() {
       >
         <Stack.Screen name="(home)" options={{ headerShown: false, title: 'Where I Left It' }} />
         <Stack.Screen
-          name="quick-save"
-          options={{ title: 'Save location', presentation: 'modal' }}
-        />
-        <Stack.Screen
           name="new-place"
           options={{ title: 'New place', presentation: 'modal' }}
         />
@@ -50,7 +46,7 @@ export default function RootLayout() {
         />
         <Stack.Screen
           name="new-item"
-          options={{ title: 'New item', presentation: 'modal' }}
+          options={{ title: 'Add item', presentation: 'modal' }}
         />
         <Stack.Screen
           name="edit-item"

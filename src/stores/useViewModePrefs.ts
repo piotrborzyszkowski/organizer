@@ -3,44 +3,45 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export type ViewMode = 'list' | 'grid';
 
-const KEY_ITEMS = 'viewMode.items';
-const KEY_PLACES = 'viewMode.places';
+const KEY = 'viewMode';
+const LEGACY_KEY_ITEMS = 'viewMode.items';
+const LEGACY_KEY_PLACES = 'viewMode.places';
 
 interface ViewModePrefsState {
-  itemsMode: ViewMode;
-  placesMode: ViewMode;
+  mode: ViewMode;
   hydrated: boolean;
   hydrate: () => Promise<void>;
-  setItemsMode: (mode: ViewMode) => void;
-  setPlacesMode: (mode: ViewMode) => void;
+  setMode: (mode: ViewMode) => void;
 }
 
 export const useViewModePrefs = create<ViewModePrefsState>((set) => ({
-  itemsMode: 'list',
-  placesMode: 'list',
+  mode: 'list',
   hydrated: false,
 
   hydrate: async () => {
     try {
+      const raw = await AsyncStorage.getItem(KEY);
+      if (raw === 'list' || raw === 'grid') {
+        set({ mode: raw, hydrated: true });
+        return;
+      }
+      // Migrate from per-screen legacy keys: prefer items, fall back to places.
       const [itemsRaw, placesRaw] = await Promise.all([
-        AsyncStorage.getItem(KEY_ITEMS),
-        AsyncStorage.getItem(KEY_PLACES),
+        AsyncStorage.getItem(LEGACY_KEY_ITEMS),
+        AsyncStorage.getItem(LEGACY_KEY_PLACES),
       ]);
-      const itemsMode = (itemsRaw as ViewMode | null) ?? 'list';
-      const placesMode = (placesRaw as ViewMode | null) ?? 'list';
-      set({ itemsMode, placesMode, hydrated: true });
+      const legacy = (itemsRaw ?? placesRaw) as ViewMode | null;
+      const mode: ViewMode = legacy === 'grid' ? 'grid' : 'list';
+      set({ mode, hydrated: true });
+      AsyncStorage.setItem(KEY, mode).catch(() => {});
+      AsyncStorage.multiRemove([LEGACY_KEY_ITEMS, LEGACY_KEY_PLACES]).catch(() => {});
     } catch {
       set({ hydrated: true });
     }
   },
 
-  setItemsMode: (mode) => {
-    set({ itemsMode: mode });
-    AsyncStorage.setItem(KEY_ITEMS, mode).catch(() => {});
-  },
-
-  setPlacesMode: (mode) => {
-    set({ placesMode: mode });
-    AsyncStorage.setItem(KEY_PLACES, mode).catch(() => {});
+  setMode: (mode) => {
+    set({ mode });
+    AsyncStorage.setItem(KEY, mode).catch(() => {});
   },
 }));

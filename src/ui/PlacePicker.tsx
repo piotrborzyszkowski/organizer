@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { NoPhotoPlaceholder } from './NoPhotoPlaceholder';
-import { getAncestors } from '../repositories/places';
 import { markPlaceUsed } from '../repositories/places';
 import type { Place } from '../repositories/places';
 import { colors, spacing, radius, typography } from '../theme/tokens';
@@ -27,7 +26,7 @@ interface PlacePickerProps {
   onDismiss: () => void;
   /** Picker title shown in header (default: "Choose a place"). */
   title?: string;
-  /** When provided, hides these place ids in default and filtered views. */
+  /** When provided, hides these place ids from the list. */
   excludePlaceIds?: ReadonlySet<string>;
   /** "tap-to-confirm" (default) selects+exits on row tap. "confirm-via-footer" requires footer tap. */
   mode?: PlacePickerMode;
@@ -53,64 +52,18 @@ export function PlacePicker({
   autoFocusSearch = false,
   initialSelectedId,
 }: PlacePickerProps) {
-  const [currentLevelId, setCurrentLevelId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [pendingSelectedId, setPendingSelectedId] = useState<string | null>(initialSelectedId ?? null);
 
   const placesById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
-
-  const childCount = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const place of places) {
-      if (excludePlaceIds?.has(place.id)) continue;
-      if (place.parentPlaceId) {
-        map.set(place.parentPlaceId, (map.get(place.parentPlaceId) ?? 0) + 1);
-      }
-    }
-    return map;
-  }, [places, excludePlaceIds]);
 
   const filtered = useMemo(
     () => filterPlaces(places, query, { exclude: excludePlaceIds, placesById }),
     [places, query, excludePlaceIds, placesById],
   );
 
-  const hasQuery = query.trim().length > 0;
-
-  const visiblePlaces = useMemo(
-    () =>
-      excludePlaceIds
-        ? places.filter((p) => !excludePlaceIds.has(p.id))
-        : places,
-    [places, excludePlaceIds],
-  );
-
-  const favorites = useMemo(
-    () => visiblePlaces.filter((p) => p.isFavorite).slice(0, 6),
-    [visiblePlaces],
-  );
-
-  const recents = useMemo(() => {
-    const favIds = new Set(favorites.map((f) => f.id));
-    return [...visiblePlaces]
-      .filter((p) => p.lastUsedAt && !favIds.has(p.id))
-      .sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0))
-      .slice(0, 8);
-  }, [visiblePlaces, favorites]);
-
-  const currentLevelChildren = useMemo(
-    () =>
-      visiblePlaces.filter((p) => (p.parentPlaceId ?? null) === currentLevelId),
-    [visiblePlaces, currentLevelId],
-  );
-
-  const ancestors = useMemo(() => {
-    if (!currentLevelId) return [];
-    return getAncestors(currentLevelId, placesById);
-  }, [currentLevelId, placesById]);
-
-  const currentPlace = currentLevelId ? placesById.get(currentLevelId) : undefined;
   const useFooter = mode === 'confirm-via-footer';
+  const trimmedQuery = query.trim();
 
   function commit(place: Place) {
     markPlaceUsed(place.id).catch(() => {});
@@ -132,36 +85,7 @@ export function PlacePicker({
     commit(place);
   }
 
-  function renderHierarchyRow(place: Place) {
-    const hasChildren = (childCount.get(place.id) ?? 0) > 0;
-    const isSelected = pendingSelectedId === place.id;
-    return (
-      <TouchableOpacity
-        key={place.id}
-        style={[styles.row, isSelected && styles.rowSelected]}
-        onPress={() => {
-          if (hasChildren) setCurrentLevelId(place.id);
-          else handleRowTap(place);
-        }}
-        onLongPress={hasChildren && useFooter ? () => handleRowTap(place) : undefined}
-        activeOpacity={0.75}
-      >
-        {place.photoUri ? (
-          <Image source={{ uri: place.photoUri }} style={styles.rowThumb} />
-        ) : (
-          <NoPhotoPlaceholder size={40} />
-        )}
-        <Text style={styles.rowName} numberOfLines={1}>{place.name}</Text>
-        {isSelected ? (
-          <Ionicons name="checkmark" size={18} color={colors.accent} />
-        ) : hasChildren ? (
-          <Ionicons name="chevron-forward" size={16} color={colors.textTertiary} />
-        ) : null}
-      </TouchableOpacity>
-    );
-  }
-
-  function renderFilteredRow(place: Place) {
+  function renderRow(place: Place) {
     const isSelected = pendingSelectedId === place.id;
     return (
       <TouchableOpacity
@@ -185,25 +109,13 @@ export function PlacePicker({
     );
   }
 
-  const trimmedQuery = query.trim();
-
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onDismiss}>
       <Pressable style={styles.overlay} onPress={onDismiss} />
       <View style={styles.sheet}>
         {/* Header */}
         <View style={styles.header}>
-          {!hasQuery && currentLevelId ? (
-            <TouchableOpacity
-              onPress={() => setCurrentLevelId(currentPlace?.parentPlaceId ?? null)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            >
-              <Ionicons name="chevron-back" size={20} color={colors.accent} />
-            </TouchableOpacity>
-          ) : null}
-          <Text style={styles.headerTitle} numberOfLines={1}>
-            {hasQuery ? title : currentPlace ? currentPlace.name : title}
-          </Text>
+          <Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>
           <TouchableOpacity onPress={onDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Ionicons name="close" size={20} color={colors.textSecondary} />
           </TouchableOpacity>
@@ -251,108 +163,31 @@ export function PlacePicker({
           </TouchableOpacity>
         ) : null}
 
-        {/* Breadcrumbs (only in default browse mode) */}
-        {!hasQuery && (ancestors.length > 0 || currentPlace) ? (
-          <View style={styles.breadcrumbs}>
-            <TouchableOpacity onPress={() => setCurrentLevelId(null)}>
-              <Text style={styles.breadcrumb}>Places</Text>
-            </TouchableOpacity>
-            {ancestors.map((a) => (
-              <React.Fragment key={a.id}>
-                <Text style={styles.breadcrumbSep}>/</Text>
-                <TouchableOpacity onPress={() => setCurrentLevelId(a.id)}>
-                  <Text style={styles.breadcrumb}>{a.name}</Text>
-                </TouchableOpacity>
-              </React.Fragment>
-            ))}
-            {currentPlace ? (
-              <>
-                <Text style={styles.breadcrumbSep}>/</Text>
-                <Text style={[styles.breadcrumb, styles.breadcrumbCurrent]}>{currentPlace.name}</Text>
-              </>
-            ) : null}
-          </View>
-        ) : null}
-
         {/* List */}
-        {hasQuery ? (
-          <FlatList
-            data={filtered.rows}
-            keyExtractor={(p) => p.id}
-            keyboardShouldPersistTaps="handled"
-            renderItem={({ item }) => renderFilteredRow(item)}
-            ListFooterComponent={
-              filtered.truncated ? (
-                <Text style={styles.truncatedText}>
-                  Showing first {PLACE_SEARCH_RESULT_CAP} — refine your search
-                </Text>
-              ) : null
-            }
-            ListEmptyComponent={
-              <View style={styles.emptyState}>
-                <Text style={styles.emptyTitle}>No places found</Text>
-                <Text style={styles.emptyHelper}>Try a different name or create a new place.</Text>
-              </View>
-            }
-            contentContainerStyle={styles.listContent}
-          />
-        ) : (
-          <FlatList
-            data={currentLevelChildren}
-            keyExtractor={(p) => p.id}
-            keyboardShouldPersistTaps="handled"
-            ListHeaderComponent={
-              <>
-                {/* Select current place row (only in tap-to-confirm; in footer mode the user can select via row+footer) */}
-                {currentPlace && !useFooter ? (
-                  <TouchableOpacity style={styles.selectSelfRow} onPress={() => commit(currentPlace)}>
-                    <Text style={styles.selectSelfText}>Select &quot;{currentPlace.name}&quot;</Text>
-                    <Text style={styles.selectSelfSub}>Save this place as the selected location</Text>
-                  </TouchableOpacity>
-                ) : null}
-                {currentPlace && useFooter ? (
-                  <TouchableOpacity
-                    style={[
-                      styles.selectSelfRow,
-                      pendingSelectedId === currentPlace.id && styles.selectSelfRowSelected,
-                    ]}
-                    onPress={() => setPendingSelectedId(currentPlace.id)}
-                  >
-                    <Text style={styles.selectSelfText}>Select &quot;{currentPlace.name}&quot;</Text>
-                    {pendingSelectedId === currentPlace.id ? (
-                      <Ionicons name="checkmark" size={18} color={colors.accent} />
-                    ) : null}
-                  </TouchableOpacity>
-                ) : null}
-
-                {!currentLevelId && favorites.length > 0 ? (
-                  <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>Favorites</Text>
-                    {favorites.map(renderHierarchyRow)}
-                  </View>
-                ) : null}
-
-                {!currentLevelId && recents.length > 0 ? (
-                  <View style={styles.section}>
-                    <Text style={styles.sectionLabel}>Recent</Text>
-                    {recents.map(renderHierarchyRow)}
-                  </View>
-                ) : null}
-
-                {!currentLevelId && currentLevelChildren.length > 0 ? (
-                  <Text style={styles.sectionLabel}>All places</Text>
-                ) : null}
-              </>
-            }
-            renderItem={({ item }) => renderHierarchyRow(item)}
-            ListEmptyComponent={
-              !currentPlace ? (
-                <Text style={styles.emptyText}>No places yet.</Text>
-              ) : null
-            }
-            contentContainerStyle={styles.listContent}
-          />
-        )}
+        <FlatList
+          data={filtered.rows}
+          keyExtractor={(p) => p.id}
+          keyboardShouldPersistTaps="handled"
+          renderItem={({ item }) => renderRow(item)}
+          ListFooterComponent={
+            filtered.truncated ? (
+              <Text style={styles.truncatedText}>
+                Showing first {PLACE_SEARCH_RESULT_CAP} — refine your search
+              </Text>
+            ) : null
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyTitle}>
+                {trimmedQuery ? 'No places match this search' : 'No places yet'}
+              </Text>
+              {trimmedQuery ? null : (
+                <Text style={styles.emptyHelper}>Create a place to get started.</Text>
+              )}
+            </View>
+          }
+          contentContainerStyle={styles.listContent}
+        />
 
         {useFooter ? (
           <View style={styles.footer}>
@@ -433,60 +268,6 @@ const styles = StyleSheet.create({
     color: colors.accent,
     fontWeight: '600',
   },
-  breadcrumbs: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
-    gap: 4,
-  },
-  breadcrumb: {
-    ...typography.caption,
-    color: colors.accent,
-  },
-  breadcrumbCurrent: {
-    color: colors.textSecondary,
-  },
-  breadcrumbSep: {
-    ...typography.caption,
-    color: colors.textTertiary,
-  },
-  section: {
-    gap: 0,
-    marginBottom: spacing.sm,
-  },
-  sectionLabel: {
-    ...typography.label,
-    color: colors.textSecondary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xs,
-  },
-  selectSelfRow: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    backgroundColor: colors.accentLight,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  selectSelfRowSelected: {
-    backgroundColor: colors.accentLight,
-    borderWidth: 1,
-    borderColor: colors.accent,
-  },
-  selectSelfText: {
-    ...typography.body,
-    color: colors.accent,
-    fontWeight: '600',
-    flex: 1,
-  },
-  selectSelfSub: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -509,13 +290,6 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.textPrimary,
     flex: 1,
-  },
-  emptyText: {
-    ...typography.body,
-    color: colors.textTertiary,
-    textAlign: 'center',
-    paddingVertical: spacing.xl,
-    paddingHorizontal: spacing.lg,
   },
   emptyState: {
     paddingVertical: spacing.xl,
@@ -551,7 +325,7 @@ const styles = StyleSheet.create({
   },
   footerBtn: {
     backgroundColor: colors.accent,
-    minHeight: 48,
+    minHeight: 52,
     borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
