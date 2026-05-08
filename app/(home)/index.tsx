@@ -461,7 +461,8 @@ function ItemsTab({
     }
     if (!item.currentPlaceId) return 'In hand';
     const place = placesById.get(item.currentPlaceId);
-    return `Stored in ${place ? formatPlaceLabel(place, placesById) : (item.currentPlaceName ?? 'Unknown')}`;
+    const placeName = place ? formatPlaceLabel(place, placesById) : (item.currentPlaceName ?? null);
+    return placeName ? `Stored in ${placeName}` : '';
   }
 
   const header = (
