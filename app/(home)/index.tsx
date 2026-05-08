@@ -71,7 +71,7 @@ export default function HomeScreen() {
   );
 
   const tab: Tab = tabIndex === 0 ? 'items' : tabIndex === 1 ? 'places' : 'in_hand';
-  const { searchIndex, places, items, placements, refresh, inHandMap } = useDataStore();
+  const { searchIndex, places, items, refresh, inHandMap } = useDataStore();
 
   // On cold start only: land on In Hand if items are already in hand.
   // A ref prevents this from re-triggering on subsequent focus events.
@@ -126,10 +126,10 @@ export default function HomeScreen() {
     }
     await refresh();
     const targetPlace = placesById.get(result.resolvedPlaceId ?? '');
-    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : 'its place';
+    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : 'origin';
     setUndoMovementId(result.id);
     setUndoInfo(null);
-    setToastMessage(`Returned to ${label}`);
+    setToastMessage(`Item returned to ${label}.`);
     setToastVisible(true);
   }
 
@@ -141,11 +141,9 @@ export default function HomeScreen() {
     await markPlaceUsed(newPlace.id);
     setPlaceElsewhereItemId(null);
     await refresh();
-    const targetPlace = placesById.get(newPlace.id);
-    const label = targetPlace ? formatPlaceLabel(targetPlace, placesById) : newPlace.name;
     setUndoMovementId(result.id);
     setUndoInfo(null);
-    setToastMessage(`Placed in ${label}`);
+    setToastMessage('Location updated.');
     setToastVisible(true);
   }
 
@@ -196,21 +194,10 @@ export default function HomeScreen() {
 
   // In-hand items: items whose id is in inHandMap
   const inHandItems = useMemo(() => {
-    const latestPlacementByItem = new Map<string, import('../../src/repositories/placements').Placement>();
-    for (const placement of placements) {
-      const existing = latestPlacementByItem.get(placement.itemId);
-      if (!existing || placement.savedAt > existing.savedAt) {
-        latestPlacementByItem.set(placement.itemId, placement);
-      }
-    }
     return items
       .filter((i) => inHandMap.has(i.id))
-      .map((i) => {
-        const latestPlacement = latestPlacementByItem.get(i.id);
-        const savedPlace = latestPlacement ? placesById.get(latestPlacement.placeId) : undefined;
-        return { item: i, movement: inHandMap.get(i.id)!, savedPlace };
-      });
-  }, [items, inHandMap, placements, placesById]);
+      .map((i) => ({ item: i, movement: inHandMap.get(i.id)! }));
+  }, [items, inHandMap]);
 
   // First-run screen when no data at all
   const showFirstRun =
@@ -276,6 +263,7 @@ export default function HomeScreen() {
           mode={viewMode}
           onModeChange={setViewMode}
           placesById={placesById}
+          inHandMap={inHandMap}
           hasPlaces={places.length > 0}
           selectedIds={selectedIds}
           onToggleSelect={(id) => {
@@ -362,7 +350,6 @@ interface InHandTabProps {
   inHandItems: Array<{
     item: import('../../src/repositories/items').Item;
     movement: Movement;
-    savedPlace?: Place;
   }>;
   placesById: Map<string, Place>;
   onReturn: (movement: Movement, itemName: string) => void;
@@ -388,10 +375,12 @@ function InHandTab({ inHandItems, placesById, onReturn, onPlaceElsewhere }: InHa
       key="inhand-list"
       data={inHandItems}
       keyExtractor={({ item }) => item.id}
-      renderItem={({ item: { item, movement, savedPlace } }) => {
+      renderItem={({ item: { item, movement } }) => {
         const takenFrom = movement.takenFromPlaceId ? placesById.get(movement.takenFromPlaceId) : undefined;
-        const fromLabel = takenFrom ? formatPlaceLabel(takenFrom, placesById) : null;
-        const returnLabel = `Return to ${savedPlace?.name ?? takenFrom?.name ?? 'its place'}`;
+        const hasOrigin = takenFrom !== undefined;
+        const statusLabel = hasOrigin
+          ? `In hand · from ${formatPlaceLabel(takenFrom!, placesById)}`
+          : 'In hand';
         return (
           <View style={styles.inHandRow}>
             <TouchableOpacity
@@ -400,23 +389,25 @@ function InHandTab({ inHandItems, placesById, onReturn, onPlaceElsewhere }: InHa
               activeOpacity={0.7}
             >
               <Text style={styles.inHandItemName}>{item.name}</Text>
-              {fromLabel ? (
-                <Text style={styles.inHandFromLabel}>from {fromLabel}</Text>
-              ) : null}
+              <Text style={styles.inHandFromLabel}>{statusLabel}</Text>
             </TouchableOpacity>
             <View style={styles.inHandActions}>
               <TouchableOpacity
-                style={styles.returnBtn}
-                onPress={() => onReturn(movement, item.name)}
-              >
-                <Text style={styles.returnBtnText} numberOfLines={1}>{returnLabel}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.placeElsewhereBtn}
+                style={styles.placeBtn}
                 onPress={() => onPlaceElsewhere(item.id)}
               >
-                <Text style={styles.placeElsewhereBtnText}>Place elsewhere</Text>
+                <Text style={styles.placeBtnText} numberOfLines={1}>Set location</Text>
               </TouchableOpacity>
+              {hasOrigin ? (
+                <TouchableOpacity
+                  style={styles.returnBtn}
+                  onPress={() => onReturn(movement, item.name)}
+                >
+                  <Text style={styles.returnBtnText} numberOfLines={1}>
+                    Return to {takenFrom!.name}
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
         );
@@ -440,6 +431,7 @@ interface ItemsTabProps {
   mode: 'list' | 'grid';
   onModeChange: (m: 'list' | 'grid') => void;
   placesById: Map<string, import('../../src/repositories/places').Place>;
+  inHandMap: Map<string, Movement>;
   hasPlaces: boolean;
   selectedIds: Set<string>;
   onToggleSelect: (id: string) => void;
@@ -455,16 +447,22 @@ function ItemsTab({
   mode,
   onModeChange,
   placesById,
+  inHandMap,
   hasPlaces,
   selectedIds,
   onToggleSelect,
   onLongPress,
 }: ItemsTabProps) {
   function itemSubtitle(item: RankableItem): string {
-    if (!item.currentPlaceId) return 'No location saved';
+    const movement = inHandMap.get(item.id);
+    if (movement) {
+      const origin = movement.takenFromPlaceId ? placesById.get(movement.takenFromPlaceId) : undefined;
+      return origin ? `In hand · from ${formatPlaceLabel(origin, placesById)}` : 'In hand';
+    }
+    if (!item.currentPlaceId) return 'In hand';
     const place = placesById.get(item.currentPlaceId);
-    if (!place) return item.currentPlaceName ?? 'Unknown';
-    return formatPlaceLabel(place, placesById);
+    const placeName = place ? formatPlaceLabel(place, placesById) : (item.currentPlaceName ?? null);
+    return placeName ? `Stored in ${placeName}` : '';
   }
 
   const header = (
@@ -792,25 +790,25 @@ const styles = StyleSheet.create({
     flexDirection: 'column',
     gap: spacing.sm,
   },
-  returnBtn: {
+  placeBtn: {
     backgroundColor: colors.accent,
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     alignItems: 'center',
   },
-  returnBtnText: {
+  placeBtnText: {
     ...typography.label,
     color: colors.surface,
     fontWeight: '600',
   },
-  placeElsewhereBtn: {
+  returnBtn: {
     borderRadius: radius.sm,
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
     alignItems: 'center',
   },
-  placeElsewhereBtnText: {
+  returnBtnText: {
     ...typography.label,
     color: colors.textSecondary,
   },

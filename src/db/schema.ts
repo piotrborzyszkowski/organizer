@@ -50,3 +50,13 @@ export const MOVEMENT_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_movements_state ON item_movements(state)`,
   `CREATE INDEX IF NOT EXISTS idx_movements_taken_from ON item_movements(state, taken_from_place_id)`,
 ];
+
+// One-time data migration: items with no movement record and no placement are the
+// invalid "no location + not in hand" state — treat them as in_hand with no origin.
+export const DATA_MIGRATION_STATEMENTS = [
+  `INSERT INTO item_movements (id, item_id, from_place_id, to_place_id, state, taken_from_place_id, created_at)
+   SELECT lower(hex(randomblob(8))) || lower(hex(randomblob(8))), id, NULL, NULL, 'in_hand', NULL, (strftime('%s', 'now') * 1000)
+   FROM items
+   WHERE id NOT IN (SELECT DISTINCT item_id FROM item_movements)
+     AND id NOT IN (SELECT DISTINCT item_id FROM placements)`,
+];

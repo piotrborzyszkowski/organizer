@@ -14,6 +14,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { createItem } from '../src/repositories/items';
 import { createPlacement } from '../src/repositories/placements';
 import { updatePlaceTimestamp } from '../src/repositories/places';
+import { take } from '../src/repositories/movements';
 import { useDataStore } from '../src/stores/useDataStore';
 import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
@@ -113,6 +114,8 @@ export default function NewItemScreen() {
       if (selectedPlace) {
         await createPlacement(item.id, selectedPlace.id);
         await updatePlaceTimestamp(selectedPlace.id);
+      } else {
+        await take(item.id, null);
       }
 
       await refresh();
