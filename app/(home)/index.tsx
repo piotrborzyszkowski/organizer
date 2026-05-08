@@ -51,7 +51,7 @@ export default function HomeScreen() {
   const [toastMessage, setToastMessage] = useState('');
   const [toastVisible, setToastVisible] = useState(false);
 
-  const { itemsMode, placesMode, setItemsMode, setPlacesMode } = useViewModePrefs();
+  const { mode: viewMode, setMode: setViewMode } = useViewModePrefs();
   const { firstRunSeen, hydrated: firstRunHydrated } = useFirstRun();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [movePickerVisible, setMovePickerVisible] = useState(false);
@@ -273,8 +273,8 @@ export default function HomeScreen() {
           items={itemDisplayList}
           hasQuery={showItemSearch}
           debouncedQuery={debouncedItemQuery}
-          mode={itemsMode}
-          onModeChange={setItemsMode}
+          mode={viewMode}
+          onModeChange={setViewMode}
           placesById={placesById}
           hasPlaces={places.length > 0}
           selectedIds={selectedIds}
@@ -296,8 +296,8 @@ export default function HomeScreen() {
           onQueryChange={setPlaceQuery}
           places={filteredPlaces}
           itemsAtPlace={itemsAtPlace}
-          mode={placesMode}
-          onModeChange={setPlacesMode}
+          mode={viewMode}
+          onModeChange={setViewMode}
           placesById={placesById}
         />
       ) : (
