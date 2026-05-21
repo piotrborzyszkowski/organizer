@@ -8,7 +8,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { Camera } from 'expo-camera';
+import { CameraView, useCameraPermissions } from 'expo-camera/next';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
@@ -23,9 +23,9 @@ export default function CameraScreen() {
     ? rawParams.requestId[0]
     : rawParams.requestId;
 
-  const [permission, requestPermission] = Camera.useCameraPermissions();
+  const [permission, requestPermission] = useCameraPermissions();
   const [capturing, setCapturing] = useState(false);
-  const cameraRef = useRef<Camera>(null);
+  const cameraRef = useRef<CameraView>(null);
   const setPendingPhoto = usePendingPhoto((s) => s.set);
 
   const { width: screenW, height: screenH } = Dimensions.get('window');
@@ -55,6 +55,7 @@ export default function CameraScreen() {
     setCapturing(true);
     try {
       const photo = await cameraRef.current.takePictureAsync({ quality: 0.9, skipProcessing: false });
+      if (!photo) throw new Error('No photo');
       const imgW = photo.width;
       const imgH = photo.height;
 
@@ -89,7 +90,7 @@ export default function CameraScreen() {
 
   return (
     <View style={styles.container}>
-      <Camera ref={cameraRef} style={StyleSheet.absoluteFill} type={'back' as never} />
+      <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" />
 
       {/* Overlay: dim areas outside the cutout */}
       <View style={[styles.dimBand, { height: cutoutTop }]} />
