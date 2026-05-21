@@ -22,7 +22,7 @@ import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
 import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
 import { EntityCard } from '../src/ui/EntityCard';
-import { InlinePlacePicker } from '../src/ui/InlinePlacePicker';
+import { PlaceSuggestionsPanel } from '../src/ui/InlinePlacePicker';
 import { FormShell, Field } from '../src/ui/FormShell';
 import { DuplicateWarningCard } from '../src/ui/DuplicateWarningCard';
 import { findLikelyDuplicatePlace } from '../src/repositories/duplicates';
@@ -61,7 +61,6 @@ export default function NewPlaceScreen() {
   const [saving, setSaving] = useState(false);
   const [parentPicker, setParentPicker] = useState(false);
   const [bypassDuplicate, setBypassDuplicate] = useState(false);
-  const [existingPlaceQuery, setExistingPlaceQuery] = useState('');
   const [selectedExistingPlace, setSelectedExistingPlace] = useState<{ id: string; name: string } | null>(null);
 
   const recentPlaces = [...places].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -189,33 +188,7 @@ export default function NewPlaceScreen() {
         </View>
       ) : null}
 
-      {/* Inline existing-place picker — only in inner-place flow */}
-      {lockedParentId ? (
-        <Field label="Choose existing place instead">
-          <InlinePlacePicker
-            places={places}
-            excludePlaceId={lockedParentId}
-            query={existingPlaceQuery}
-            onQueryChange={(q) => {
-              setExistingPlaceQuery(q);
-              if (selectedExistingPlace && q !== selectedExistingPlace.name) {
-                setSelectedExistingPlace(null);
-              }
-            }}
-            selectedPlace={selectedExistingPlace}
-            onSelect={(p) => {
-              setSelectedExistingPlace(p);
-              setExistingPlaceQuery(p.name);
-            }}
-            onClear={() => {
-              setSelectedExistingPlace(null);
-              setExistingPlaceQuery('');
-            }}
-          />
-        </Field>
-      ) : null}
-
-      {/* Place name */}
+      {/* Place name — also acts as existing-place search in inner-place flow */}
       <Field label="Place name" required error={nameError}>
         <TextInput
           style={[styles.input, nameError ? styles.inputError : null]}
@@ -226,10 +199,29 @@ export default function NewPlaceScreen() {
             setName(t);
             setBypassDuplicate(false);
             if (nameError) setNameError('');
+            if (selectedExistingPlace && t !== selectedExistingPlace.name) {
+              setSelectedExistingPlace(null);
+            }
           }}
           autoCapitalize="words"
           autoFocus
         />
+        {lockedParentId && !selectedExistingPlace ? (
+          <PlaceSuggestionsPanel
+            places={places}
+            query={name}
+            excludePlaceId={lockedParentId}
+            onSelect={(p) => {
+              setSelectedExistingPlace(p);
+              setName(p.name);
+            }}
+          />
+        ) : null}
+        {selectedExistingPlace ? (
+          <Text style={styles.selectedHint}>
+            Using existing place. Edit the name to create a new one instead.
+          </Text>
+        ) : null}
       </Field>
 
       {/* Parent place picker — only shown when not locked by param */}
@@ -387,6 +379,11 @@ const styles = StyleSheet.create({
   parentValue: {
     ...typography.body,
     color: colors.textPrimary,
+  },
+  selectedHint: {
+    ...typography.caption,
+    color: colors.accent,
+    marginTop: spacing.xs,
   },
   input: {
     backgroundColor: colors.surface,

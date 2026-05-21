@@ -1,51 +1,34 @@
 import React, { useMemo } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import type { Place } from '../repositories/places';
 import { normalizeText } from '../search/normalize';
 import { colors, spacing, radius, typography } from '../theme/tokens';
 
-interface InlinePlacePickerProps {
+interface PlaceSuggestionsPanelProps {
   places: Place[];
-  excludePlaceId?: string;
   query: string;
-  onQueryChange: (q: string) => void;
-  selectedPlace: { id: string; name: string } | null;
+  excludePlaceId?: string;
   onSelect: (place: { id: string; name: string }) => void;
-  onClear: () => void;
 }
 
 const MAX_ROOT_ROWS = 3;
-const ROW_HEIGHT = 48;
-const MAX_PANEL_ROWS = 7;
+const PANEL_MAX_HEIGHT = 280;
 
-function matchesQuery(place: Place, normalizedQuery: string): boolean {
-  return normalizeText(place.name).includes(normalizedQuery);
-}
-
-export function InlinePlacePicker({
+export function PlaceSuggestionsPanel({
   places,
-  excludePlaceId,
   query,
-  onQueryChange,
-  selectedPlace,
+  excludePlaceId,
   onSelect,
-  onClear,
-}: InlinePlacePickerProps) {
+}: PlaceSuggestionsPanelProps) {
   const normalizedQuery = normalizeText(query);
-  const showPanel = query.trim().length > 0;
+  const visible = normalizedQuery.length > 0;
 
   const { rootSection, allSection } = useMemo(() => {
-    if (!showPanel) return { rootSection: [], allSection: [] };
+    if (!visible) return { rootSection: [], allSection: [] };
 
-    const eligible = places.filter((p) => p.id !== excludePlaceId);
-    const matched = eligible.filter((p) => matchesQuery(p, normalizedQuery));
+    const matched = places.filter(
+      (p) => p.id !== excludePlaceId && normalizeText(p.name).includes(normalizedQuery),
+    );
 
     const root = matched
       .filter((p) => !p.parentPlaceId)
@@ -58,137 +41,60 @@ export function InlinePlacePicker({
       .sort((a, b) => a.name.localeCompare(b.name));
 
     return { rootSection: root, allSection: rest };
-  }, [places, excludePlaceId, normalizedQuery, showPanel]);
+  }, [places, excludePlaceId, normalizedQuery, visible]);
+
+  if (!visible) return null;
 
   const totalRows = rootSection.length + allSection.length;
-  const panelHeight = Math.min(totalRows, MAX_PANEL_ROWS) * ROW_HEIGHT;
-  const isEmpty = showPanel && totalRows === 0;
+  const isEmpty = totalRows === 0;
 
   function renderRow(place: Place) {
-    const isSelected = selectedPlace?.id === place.id;
     return (
       <TouchableOpacity
         key={place.id}
-        style={[styles.row, isSelected && styles.rowSelected]}
+        style={styles.row}
         onPress={() => onSelect({ id: place.id, name: place.name })}
         activeOpacity={0.75}
       >
         <Text style={styles.rowText} numberOfLines={1}>{place.name}</Text>
-        {isSelected ? (
-          <Ionicons name="checkmark" size={16} color={colors.accent} />
-        ) : null}
       </TouchableOpacity>
     );
   }
 
-  return (
-    <View style={styles.container}>
-      {selectedPlace ? (
-        <View style={styles.selectedBanner}>
-          <Ionicons name="location" size={16} color={colors.accent} />
-          <Text style={styles.selectedText} numberOfLines={1}>{selectedPlace.name}</Text>
-          <TouchableOpacity
-            onPress={onClear}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityLabel="Clear selection"
-          >
-            <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      <View style={styles.searchRow}>
-        <Ionicons name="search" size={15} color={colors.textTertiary} style={styles.searchIcon} />
-        <TextInput
-          style={styles.searchInput}
-          value={query}
-          onChangeText={onQueryChange}
-          placeholder="Search places"
-          placeholderTextColor={colors.textTertiary}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-        />
-        {query.length > 0 ? (
-          <TouchableOpacity
-            onPress={() => onQueryChange('')}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="close-circle" size={16} color={colors.textTertiary} />
-          </TouchableOpacity>
-        ) : null}
+  if (isEmpty) {
+    return (
+      <View style={[styles.panel, styles.panelEmpty]}>
+        <Text style={styles.emptyTitle}>No places found</Text>
+        <Text style={styles.emptyHelper}>
+          Try a different name or keep creating a new place.
+        </Text>
       </View>
+    );
+  }
 
-      {showPanel ? (
-        <View style={[styles.panel, isEmpty ? styles.panelEmpty : { height: panelHeight }]}>
-          {isEmpty ? (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>No places found</Text>
-              <Text style={styles.emptyHelper}>
-                Try a different name or keep creating a new place.
-              </Text>
-            </View>
-          ) : (
-            <View>
-              {rootSection.length > 0 ? (
-                <View>
-                  <Text style={styles.sectionHeader}>Top-level places</Text>
-                  {rootSection.map(renderRow)}
-                </View>
-              ) : null}
-              {allSection.length > 0 ? (
-                <View>
-                  <Text style={styles.sectionHeader}>All matching places</Text>
-                  {allSection.map(renderRow)}
-                </View>
-              ) : null}
-            </View>
-          )}
-        </View>
-      ) : null}
+  return (
+    <View style={styles.panel}>
+      <ScrollView style={{ maxHeight: PANEL_MAX_HEIGHT }} keyboardShouldPersistTaps="always">
+        {rootSection.length > 0 ? (
+          <View>
+            <Text style={styles.sectionHeader}>Top-level places</Text>
+            {rootSection.map(renderRow)}
+          </View>
+        ) : null}
+        {allSection.length > 0 ? (
+          <View>
+            <Text style={styles.sectionHeader}>All matching places</Text>
+            {allSection.map(renderRow)}
+          </View>
+        ) : null}
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    gap: spacing.xs,
-  },
-  selectedBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.accentLight,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  selectedText: {
-    ...typography.label,
-    color: colors.accent,
-    flex: 1,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-  },
-  searchIcon: {
-    opacity: 0.8,
-  },
-  searchInput: {
-    flex: 1,
-    ...typography.body,
-    color: colors.textPrimary,
-    padding: 0,
-  },
   panel: {
+    marginTop: spacing.xs,
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -196,8 +102,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   panelEmpty: {
-    paddingVertical: spacing.lg,
+    paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
+    gap: spacing.xs,
   },
   sectionHeader: {
     ...typography.caption,
@@ -209,24 +116,16 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: ROW_HEIGHT,
+    minHeight: 48,
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    justifyContent: 'center',
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    gap: spacing.sm,
-  },
-  rowSelected: {
-    backgroundColor: colors.accentLight,
   },
   rowText: {
     ...typography.body,
     color: colors.textPrimary,
-    flex: 1,
-  },
-  emptyState: {
-    gap: spacing.xs,
   },
   emptyTitle: {
     ...typography.label,
