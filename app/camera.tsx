@@ -8,15 +8,16 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { Camera, CameraType } from 'expo-camera';
+import { Camera } from 'expo-camera';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
 import { colors } from '../src/theme/tokens';
 
 const OVERLAY_MARGIN = 32;
 
 export default function CameraScreen() {
+  const router = useRouter();
   const rawParams = useLocalSearchParams<{ requestId?: string }>();
   const requestId = Array.isArray(rawParams.requestId)
     ? rawParams.requestId[0]
@@ -88,7 +89,7 @@ export default function CameraScreen() {
 
   return (
     <View style={styles.container}>
-      <Camera ref={cameraRef} style={StyleSheet.absoluteFill} type={CameraType.back} />
+      <Camera ref={cameraRef} style={StyleSheet.absoluteFill} type={'back' as never} />
 
       {/* Overlay: dim areas outside the cutout */}
       <View style={[styles.dimBand, { height: cutoutTop }]} />
