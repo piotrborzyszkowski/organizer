@@ -22,6 +22,7 @@ import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
 import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
 import { EntityCard } from '../src/ui/EntityCard';
+import { InlinePlacePicker } from '../src/ui/InlinePlacePicker';
 import { FormShell, Field } from '../src/ui/FormShell';
 import { DuplicateWarningCard } from '../src/ui/DuplicateWarningCard';
 import { findLikelyDuplicatePlace } from '../src/repositories/duplicates';
@@ -60,6 +61,8 @@ export default function NewPlaceScreen() {
   const [saving, setSaving] = useState(false);
   const [parentPicker, setParentPicker] = useState(false);
   const [bypassDuplicate, setBypassDuplicate] = useState(false);
+  const [existingPlaceQuery, setExistingPlaceQuery] = useState('');
+  const [selectedExistingPlace, setSelectedExistingPlace] = useState<{ id: string; name: string } | null>(null);
 
   const recentPlaces = [...places].sort((a, b) => b.updatedAt - a.updatedAt);
 
@@ -73,7 +76,7 @@ export default function NewPlaceScreen() {
       setPhotoUri(pendingPhotoUri);
       clearPendingPhoto();
     }
-  }, [pendingPhotoRequestId, pendingPhotoUri]);
+  }, [pendingPhotoRequestId, pendingPhotoUri]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -89,6 +92,14 @@ export default function NewPlaceScreen() {
 
   function takePhoto() {
     router.push({ pathname: '/camera', params: { requestId: cameraRequestId } });
+  }
+
+  function handleUseExisting() {
+    if (!selectedExistingPlace) return;
+    if (addFlow.intent?.origin === 'home-items' || addFlow.intent?.origin === 'place-detail-save-item' || addFlow.intent?.origin === 'item-detail') {
+      addFlow.setSelectedPlace({ id: selectedExistingPlace.id, name: selectedExistingPlace.name });
+    }
+    router.back();
   }
 
   function handleSave() {
@@ -178,6 +189,32 @@ export default function NewPlaceScreen() {
         </View>
       ) : null}
 
+      {/* Inline existing-place picker — only in inner-place flow */}
+      {lockedParentId ? (
+        <Field label="Choose existing place instead">
+          <InlinePlacePicker
+            places={places}
+            excludePlaceId={lockedParentId}
+            query={existingPlaceQuery}
+            onQueryChange={(q) => {
+              setExistingPlaceQuery(q);
+              if (selectedExistingPlace && q !== selectedExistingPlace.name) {
+                setSelectedExistingPlace(null);
+              }
+            }}
+            selectedPlace={selectedExistingPlace}
+            onSelect={(p) => {
+              setSelectedExistingPlace(p);
+              setExistingPlaceQuery(p.name);
+            }}
+            onClear={() => {
+              setSelectedExistingPlace(null);
+              setExistingPlaceQuery('');
+            }}
+          />
+        </Field>
+      ) : null}
+
       {/* Place name */}
       <Field label="Place name" required error={nameError}>
         <TextInput
@@ -241,7 +278,11 @@ export default function NewPlaceScreen() {
 
       {/* CTA */}
       <View style={styles.cta}>
-        <Button label="Add place" onPress={handleSave} loading={saving} />
+        {selectedExistingPlace ? (
+          <Button label="Use selected place" onPress={handleUseExisting} />
+        ) : (
+          <Button label="Add place" onPress={handleSave} loading={saving} />
+        )}
         <Button label="Cancel" onPress={() => router.back()} variant="ghost" />
       </View>
 
