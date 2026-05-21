@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, Image } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { Stack } from 'expo-router';
 import { exportData } from '../src/utils/export';
+import { LogoMark } from '../src/ui/LogoMark';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
 
 export default function SettingsScreen() {
@@ -24,11 +25,7 @@ export default function SettingsScreen() {
       <View style={styles.container}>
         {/* About header */}
         <View style={styles.aboutHeader}>
-          <Image
-            source={require('../assets/logo-mark.png')}
-            style={styles.logoMark}
-            resizeMode="contain"
-          />
+          <LogoMark size={52} />
           <View style={styles.aboutText}>
             <Text style={styles.appName}>where i left it</Text>
             <Text style={styles.appTagline}>Find your stuff faster</Text>
@@ -66,11 +63,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     paddingVertical: spacing.sm,
-  },
-  logoMark: {
-    width: 52,
-    height: 52,
-    borderRadius: 12,
   },
   aboutText: {
     gap: 2,
