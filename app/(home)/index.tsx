@@ -5,9 +5,9 @@ import {
   TextInput,
   FlatList,
   StyleSheet,
-  SafeAreaView,
   TouchableOpacity,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { search } from '../../src/search/index';

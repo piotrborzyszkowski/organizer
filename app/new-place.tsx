@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,7 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import { router, useLocalSearchParams } from 'expo-router';
+import { usePendingPhoto } from '../src/stores/pendingPhoto';
 import { createPlace } from '../src/repositories/places';
 import { useDataStore } from '../src/stores/useDataStore';
 import { useAddFlow } from '../src/stores/useAddFlow';
@@ -44,6 +45,11 @@ export default function NewPlaceScreen() {
   const { places, refresh } = useDataStore();
   const addFlow = useAddFlow();
 
+  const cameraRequestId = useRef(`camera-${Date.now()}-${Math.random().toString(36).slice(2)}`).current;
+  const pendingPhotoRequestId = usePendingPhoto((s) => s.requestId);
+  const pendingPhotoUri = usePendingPhoto((s) => s.uri);
+  const clearPendingPhoto = usePendingPhoto((s) => s.clear);
+
   const [name, setName] = useState(defaultName ?? '');
   const [nameError, setNameError] = useState('');
   const [parentPlace, setParentPlace] = useState<{ id: string; name: string } | null>(
@@ -62,6 +68,13 @@ export default function NewPlaceScreen() {
     return findLikelyDuplicatePlace(name.trim(), parentPlace?.id, places);
   }, [bypassDuplicate, name, parentPlace, places]);
 
+  useEffect(() => {
+    if (pendingPhotoRequestId === cameraRequestId && pendingPhotoUri) {
+      setPhotoUri(pendingPhotoUri);
+      clearPendingPhoto();
+    }
+  }, [pendingPhotoRequestId, pendingPhotoUri]);
+
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') return;
@@ -74,22 +87,8 @@ export default function NewPlaceScreen() {
     if (!result.canceled && result.assets[0]) setPhotoUri(result.assets[0].uri);
   }
 
-  async function takePhoto() {
-    try {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Camera access denied', 'Allow camera access in Settings to take a photo.');
-        return;
-      }
-      const result = await ImagePicker.launchCameraAsync({
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.7,
-      });
-      if (!result.canceled && result.assets[0]) setPhotoUri(result.assets[0].uri);
-    } catch {
-      Alert.alert('Camera unavailable', 'Could not access the camera on this device.');
-    }
+  function takePhoto() {
+    router.push({ pathname: '/camera', params: { requestId: cameraRequestId } });
   }
 
   function handleSave() {
