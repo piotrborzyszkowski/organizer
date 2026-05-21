@@ -1,6 +1,7 @@
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getDb } from '../src/db/client';
 import { initFts } from '../src/db/fts';
 import { useDataStore } from '../src/stores/useDataStore';
@@ -22,8 +23,8 @@ export default function RootLayout() {
   }, [refresh, hydrateViewMode, hydrateFirstRun]);
 
   return (
-    <>
-      <StatusBar style="dark" />
+    <SafeAreaProvider>
+      <StatusBar style="dark" backgroundColor={colors.background} translucent={false} />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.background },
@@ -52,7 +53,11 @@ export default function RootLayout() {
           name="edit-item"
           options={{ title: 'Edit item', presentation: 'modal' }}
         />
+        <Stack.Screen
+          name="camera"
+          options={{ headerShown: false, presentation: 'fullScreenModal' }}
+        />
       </Stack>
-    </>
+    </SafeAreaProvider>
   );
 }

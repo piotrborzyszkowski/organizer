@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import { router, useLocalSearchParams } from 'expo-router';
+import { usePendingPhoto } from '../src/stores/pendingPhoto';
 import { updateItem } from '../src/repositories/items';
 import { useDataStore } from '../src/stores/useDataStore';
 import { Button } from '../src/ui/Button';
@@ -26,6 +27,11 @@ export default function EditItemScreen() {
 
   const { items, refresh } = useDataStore();
   const item = items.find((i) => i.id === itemId);
+
+  const cameraRequestId = useRef(`camera-${Date.now()}-${Math.random().toString(36).slice(2)}`).current;
+  const pendingPhotoRequestId = usePendingPhoto((s) => s.requestId);
+  const pendingPhotoUri = usePendingPhoto((s) => s.uri);
+  const clearPendingPhoto = usePendingPhoto((s) => s.clear);
 
   const [name, setName] = useState(item?.name ?? '');
   const [nameError, setNameError] = useState('');
@@ -74,26 +80,19 @@ export default function EditItemScreen() {
     setPhotoChanged(true);
   }
 
-  async function takePhoto() {
-    try {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Camera access denied', 'Allow camera access in Settings to take a photo.');
-        return;
+  useEffect(() => {
+    if (pendingPhotoRequestId === cameraRequestId && pendingPhotoUri) {
+      if (photoUri && photoUri === item?.photoUri) {
+        setPendingPhotoDeletes((prev) => (prev.includes(photoUri) ? prev : [...prev, photoUri]));
       }
-      const result = await ImagePicker.launchCameraAsync({
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.7,
-      });
-      if (!result.canceled && result.assets[0]) {
-        maybeStashCurrentForDelete();
-        setPhotoUri(result.assets[0].uri);
-        setPhotoChanged(true);
-      }
-    } catch {
-      Alert.alert('Camera unavailable', 'Could not access the camera on this device.');
+      setPhotoUri(pendingPhotoUri);
+      setPhotoChanged(true);
+      clearPendingPhoto();
     }
+  }, [pendingPhotoRequestId, pendingPhotoUri]);
+
+  function takePhoto() {
+    router.push({ pathname: '/camera', params: { requestId: cameraRequestId } });
   }
 
   async function handleSave() {

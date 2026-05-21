@@ -35,10 +35,15 @@
     "plugins": [
       "expo-router",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow $(PRODUCT_NAME) to use your camera to photograph places."
+        }
+      ],
+      [
         "expo-image-picker",
         {
-          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos to add place images.",
-          "cameraPermission": "Allow $(PRODUCT_NAME) to use your camera to photograph places."
+          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos to add place images."
         }
       ]
     ],
