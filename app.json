@@ -11,7 +11,9 @@
       "resizeMode": "contain",
       "backgroundColor": "#F8F7F4"
     },
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.example.whereILeftIt"
@@ -21,7 +23,10 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#F8F7F4"
-      }
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -37,6 +42,14 @@
         }
       ]
     ],
-    "scheme": "where-i-left-it"
+    "scheme": "where-i-left-it",
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "cdc150dc-b9d8-4bf0-bffe-f950b6dad4ff"
+      }
+    }
   }
 }
