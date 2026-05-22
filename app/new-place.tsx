@@ -12,7 +12,7 @@ import {
   Alert,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
 import { createPlace } from '../src/repositories/places';
@@ -244,7 +244,7 @@ export default function NewPlaceScreen() {
       {/* Notes */}
       <Field label="Notes">
         <TextInput
-          style={[styles.input, styles.notesInput]}
+          style={[styles.input, styles.notesInput, selectedExistingPlace && styles.inputDisabled]}
           placeholder="Any extra details…"
           placeholderTextColor={colors.textTertiary}
           value={notes}
@@ -252,6 +252,7 @@ export default function NewPlaceScreen() {
           multiline
           numberOfLines={3}
           textAlignVertical="top"
+          editable={!selectedExistingPlace}
         />
       </Field>
 
@@ -400,6 +401,10 @@ const styles = StyleSheet.create({
   },
   notesInput: {
     minHeight: 80,
+  },
+  inputDisabled: {
+    backgroundColor: colors.surfaceElevated,
+    color: colors.textTertiary,
   },
   placeSelector: {
     backgroundColor: colors.surface,

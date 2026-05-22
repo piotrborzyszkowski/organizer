@@ -27,7 +27,6 @@ import {
   placeItemHere,
   placeAllItemsHere,
   undoPlaceItemHere,
-  PlaceResult,
 } from '../../src/repositories/itemPlacement';
 import { Button } from '../../src/ui/Button';
 import { IconButton } from '../../src/ui/IconButton';
@@ -91,7 +90,7 @@ export default function PlaceDetailScreen() {
 
   // Items in-hand that were taken from this place
   const takenFromHere = useMemo(() => {
-    const result: Array<{ item: Item; movement: Movement }> = [];
+    const result: { item: Item; movement: Movement }[] = [];
     for (const [itemId, movement] of inHandMap.entries()) {
       if (movement.takenFromPlaceId !== placeId) continue;
       const item = items.find((i) => i.id === itemId);
@@ -121,7 +120,7 @@ export default function PlaceDetailScreen() {
         setToastMessage(pending);
         setToastVisible(true);
       }
-    }, [placeId]),
+    }, [placeId]), // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   async function handleToggleFavorite() {

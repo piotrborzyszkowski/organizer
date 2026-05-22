@@ -1,10 +1,10 @@
 import { getDb } from '../db/client';
+import type { Item } from './items';
+import type { Place } from './places';
 
 function generateId(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
-import type { Item } from './items';
-import type { Place } from './places';
 
 export type MovementState = 'placed' | 'in_hand';
 
@@ -78,7 +78,7 @@ export async function take(itemId: string, fromPlaceId: string | null): Promise<
 
 /** Take multiple items in a single transaction. */
 export async function takeMany(
-  items: Array<{ itemId: string; fromPlaceId: string | null }>,
+  items: { itemId: string; fromPlaceId: string | null }[],
 ): Promise<Movement[]> {
   const db = await getDb();
   const now = Date.now();

@@ -9,11 +9,10 @@ import {
   Modal,
   FlatList,
   Pressable,
-  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
 import { updatePlace } from '../src/repositories/places';
@@ -54,6 +53,17 @@ export default function EditPlaceScreen() {
   const [saving, setSaving] = useState(false);
   const [parentPicker, setParentPicker] = useState(false);
 
+  useEffect(() => {
+    if (pendingPhotoRequestId === cameraRequestId && pendingPhotoUri) {
+      if (photoUri && photoUri === place?.photoUri) {
+        setPendingPhotoDeletes((prev) => (prev.includes(photoUri) ? prev : [...prev, photoUri]));
+      }
+      setPhotoUri(pendingPhotoUri);
+      setPhotoChanged(true);
+      clearPendingPhoto();
+    }
+  }, [pendingPhotoRequestId, pendingPhotoUri]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (!place) {
     return (
       <View style={styles.center}>
@@ -93,17 +103,6 @@ export default function EditPlaceScreen() {
     setPhotoUri(null);
     setPhotoChanged(true);
   }
-
-  useEffect(() => {
-    if (pendingPhotoRequestId === cameraRequestId && pendingPhotoUri) {
-      if (photoUri && photoUri === place?.photoUri) {
-        setPendingPhotoDeletes((prev) => (prev.includes(photoUri) ? prev : [...prev, photoUri]));
-      }
-      setPhotoUri(pendingPhotoUri);
-      setPhotoChanged(true);
-      clearPendingPhoto();
-    }
-  }, [pendingPhotoRequestId, pendingPhotoUri]);
 
   function takePhoto() {
     router.push({ pathname: '/camera', params: { requestId: cameraRequestId } });
