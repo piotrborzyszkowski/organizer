@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { Stack } from 'expo-router';
 import { exportData } from '../src/utils/export';
+import { LogoMark } from '../src/ui/LogoMark';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
 
 export default function SettingsScreen() {
@@ -22,6 +23,15 @@ export default function SettingsScreen() {
     <>
       <Stack.Screen options={{ title: 'Settings' }} />
       <View style={styles.container}>
+        {/* About header */}
+        <View style={styles.aboutHeader}>
+          <LogoMark size={52} />
+          <View style={styles.aboutText}>
+            <Text style={styles.appName}>where i left it</Text>
+            <Text style={styles.appTagline}>Find your stuff faster</Text>
+          </View>
+        </View>
+
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Data</Text>
           <TouchableOpacity style={styles.row} onPress={handleExport} disabled={exporting} activeOpacity={0.7}>
@@ -47,6 +57,23 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     padding: spacing.lg,
     gap: spacing.lg,
+  },
+  aboutHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  aboutText: {
+    gap: 2,
+  },
+  appName: {
+    ...typography.h3,
+    color: colors.textPrimary,
+  },
+  appTagline: {
+    ...typography.bodySmall,
+    color: colors.textSecondary,
   },
   section: {
     gap: spacing.sm,

@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useFirstRun } from '../stores/useFirstRun';
 import { Button } from './Button';
+import { LogoMark } from './LogoMark';
 import { colors, spacing, typography } from '../theme/tokens';
 
 export function FirstRunWelcome() {
@@ -21,6 +22,7 @@ export function FirstRunWelcome() {
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.content}>
+        <LogoMark size={80} />
         <Text style={styles.headline}>Find your stuff faster</Text>
         <Text style={styles.body}>
           Items live in places. Places can nest — your glasses might be in the Dresser, which is in
@@ -43,6 +45,7 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: spacing.xl,
     gap: spacing.lg,
   },

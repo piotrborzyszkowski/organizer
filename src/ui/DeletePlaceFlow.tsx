@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { ChoiceModal, ConfirmationModal } from './ChoiceModal';
 import { PlacePicker } from './PlacePicker';
 import { deletePlaceFromFts } from '../db/fts';
@@ -28,7 +28,7 @@ interface DeletePlaceFlowProps {
   /** Map item id → latest in-hand movement (used to skip in-hand items from item resolution). */
   inHandMap: Map<string, Movement>;
   /** All placements; used to find items currently at the deletion subtree. */
-  placements: Array<{ itemId: string; placeId: string; savedAt: number }>;
+  placements: { itemId: string; placeId: string; savedAt: number }[];
   onDismiss: () => void;
   onDeleted: (place: Place) => void;
 }
@@ -326,7 +326,7 @@ export function DeletePlaceFlow({
 }
 
 function hasItemsAtSubtree(
-  placements: Array<{ itemId: string; placeId: string; savedAt: number }>,
+  placements: { itemId: string; placeId: string; savedAt: number }[],
   subtree: ReadonlySet<string>,
   inHandMap: Map<string, Movement>,
 ): boolean {

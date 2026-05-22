@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -33,7 +33,7 @@ interface PutItemHereSheetProps {
 type InlineKind = 'success' | 'muted';
 
 export function PutItemHereSheet({ visible, placeId, placeName, onDismiss }: PutItemHereSheetProps) {
-  const { searchIndex, items, places, inHandMap, refresh } = useDataStore();
+  const { searchIndex, places, inHandMap, refresh } = useDataStore();
 
   const placesById = useMemo(() => new Map(places.map((p) => [p.id, p])), [places]);
 

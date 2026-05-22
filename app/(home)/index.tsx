@@ -347,10 +347,10 @@ export default function HomeScreen() {
 // ─── In Hand tab ─────────────────────────────────────────────────────────────
 
 interface InHandTabProps {
-  inHandItems: Array<{
+  inHandItems: {
     item: import('../../src/repositories/items').Item;
     movement: Movement;
-  }>;
+  }[];
   placesById: Map<string, Place>;
   onReturn: (movement: Movement, itemName: string) => void;
   onPlaceElsewhere: (itemId: string) => void;

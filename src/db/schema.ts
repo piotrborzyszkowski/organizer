@@ -3,8 +3,18 @@ export const SCHEMA_STATEMENTS = [
     id TEXT PRIMARY KEY NOT NULL,
     name TEXT NOT NULL,
     normalized_name TEXT NOT NULL UNIQUE,
+    category_id TEXT REFERENCES categories(id),
     created_at INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS categories (
+    id TEXT PRIMARY KEY NOT NULL,
+    name TEXT NOT NULL,
+    normalized_name TEXT NOT NULL UNIQUE,
+    last_used_at INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_categories_normalized ON categories(normalized_name)`,
+  `CREATE INDEX IF NOT EXISTS idx_categories_last_used ON categories(last_used_at DESC)`,
   `CREATE TABLE IF NOT EXISTS places (
     id TEXT PRIMARY KEY NOT NULL,
     name TEXT NOT NULL,
@@ -26,7 +36,7 @@ export const SCHEMA_STATEMENTS = [
 
 export const MIGRATION_STATEMENTS = [
   `ALTER TABLE items ADD COLUMN photo_uri TEXT`,
-  `ALTER TABLE items ADD COLUMN category TEXT`,
+  `ALTER TABLE items ADD COLUMN category_id TEXT REFERENCES categories(id)`,
   `ALTER TABLE items ADD COLUMN notes TEXT`,
   `ALTER TABLE places ADD COLUMN parent_place_id TEXT REFERENCES places(id)`,
   `ALTER TABLE places ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0`,

@@ -12,7 +12,7 @@ import {
   Alert,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
 import { createPlace } from '../src/repositories/places';
@@ -22,6 +22,7 @@ import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
 import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
 import { EntityCard } from '../src/ui/EntityCard';
+import { PlaceSuggestionsPanel } from '../src/ui/InlinePlacePicker';
 import { FormShell, Field } from '../src/ui/FormShell';
 import { DuplicateWarningCard } from '../src/ui/DuplicateWarningCard';
 import { findLikelyDuplicatePlace } from '../src/repositories/duplicates';
@@ -60,6 +61,7 @@ export default function NewPlaceScreen() {
   const [saving, setSaving] = useState(false);
   const [parentPicker, setParentPicker] = useState(false);
   const [bypassDuplicate, setBypassDuplicate] = useState(false);
+  const [selectedExistingPlace, setSelectedExistingPlace] = useState<{ id: string; name: string } | null>(null);
 
   const recentPlaces = [...places].sort((a, b) => b.updatedAt - a.updatedAt);
 
@@ -73,7 +75,7 @@ export default function NewPlaceScreen() {
       setPhotoUri(pendingPhotoUri);
       clearPendingPhoto();
     }
-  }, [pendingPhotoRequestId, pendingPhotoUri]);
+  }, [pendingPhotoRequestId, pendingPhotoUri]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -89,6 +91,14 @@ export default function NewPlaceScreen() {
 
   function takePhoto() {
     router.push({ pathname: '/camera', params: { requestId: cameraRequestId } });
+  }
+
+  function handleUseExisting() {
+    if (!selectedExistingPlace) return;
+    if (addFlow.intent?.origin === 'home-items' || addFlow.intent?.origin === 'place-detail-save-item' || addFlow.intent?.origin === 'item-detail') {
+      addFlow.setSelectedPlace({ id: selectedExistingPlace.id, name: selectedExistingPlace.name });
+    }
+    router.back();
   }
 
   function handleSave() {
@@ -178,7 +188,7 @@ export default function NewPlaceScreen() {
         </View>
       ) : null}
 
-      {/* Place name */}
+      {/* Place name — also acts as existing-place search in inner-place flow */}
       <Field label="Place name" required error={nameError}>
         <TextInput
           style={[styles.input, nameError ? styles.inputError : null]}
@@ -189,10 +199,29 @@ export default function NewPlaceScreen() {
             setName(t);
             setBypassDuplicate(false);
             if (nameError) setNameError('');
+            if (selectedExistingPlace && t !== selectedExistingPlace.name) {
+              setSelectedExistingPlace(null);
+            }
           }}
           autoCapitalize="words"
           autoFocus
         />
+        {lockedParentId && !selectedExistingPlace ? (
+          <PlaceSuggestionsPanel
+            places={places}
+            query={name}
+            excludePlaceId={lockedParentId}
+            onSelect={(p) => {
+              setSelectedExistingPlace(p);
+              setName(p.name);
+            }}
+          />
+        ) : null}
+        {selectedExistingPlace ? (
+          <Text style={styles.selectedHint}>
+            Using existing place. Edit the name to create a new one instead.
+          </Text>
+        ) : null}
       </Field>
 
       {/* Parent place picker — only shown when not locked by param */}
@@ -215,7 +244,7 @@ export default function NewPlaceScreen() {
       {/* Notes */}
       <Field label="Notes">
         <TextInput
-          style={[styles.input, styles.notesInput]}
+          style={[styles.input, styles.notesInput, selectedExistingPlace && styles.inputDisabled]}
           placeholder="Any extra details…"
           placeholderTextColor={colors.textTertiary}
           value={notes}
@@ -223,6 +252,7 @@ export default function NewPlaceScreen() {
           multiline
           numberOfLines={3}
           textAlignVertical="top"
+          editable={!selectedExistingPlace}
         />
       </Field>
 
@@ -241,7 +271,11 @@ export default function NewPlaceScreen() {
 
       {/* CTA */}
       <View style={styles.cta}>
-        <Button label="Add place" onPress={handleSave} loading={saving} />
+        {selectedExistingPlace ? (
+          <Button label="Use selected place" onPress={handleUseExisting} />
+        ) : (
+          <Button label="Add place" onPress={handleSave} loading={saving} />
+        )}
         <Button label="Cancel" onPress={() => router.back()} variant="ghost" />
       </View>
 
@@ -347,6 +381,11 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.textPrimary,
   },
+  selectedHint: {
+    ...typography.caption,
+    color: colors.accent,
+    marginTop: spacing.xs,
+  },
   input: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
@@ -362,6 +401,10 @@ const styles = StyleSheet.create({
   },
   notesInput: {
     minHeight: 80,
+  },
+  inputDisabled: {
+    backgroundColor: colors.surfaceElevated,
+    color: colors.textTertiary,
   },
   placeSelector: {
     backgroundColor: colors.surface,

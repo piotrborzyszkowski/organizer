@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { Button } from '../../src/ui/Button';
@@ -99,8 +99,6 @@ export default function ItemDetailScreen() {
     await markPlaceUsed(newPlace.id);
     setMovement(m);
     await refresh();
-    const targetPlace = placeMap.get(newPlace.id);
-    const label = targetPlace ? targetPlace.name : newPlace.name;
     setUndoMovementId(m.id);
     setToastMessage('Location updated.');
     setToastVisible(true);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,18 +9,26 @@ import {
   Alert,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
 import { createItem } from '../src/repositories/items';
 import { createPlacement } from '../src/repositories/placements';
 import { updatePlaceTimestamp } from '../src/repositories/places';
 import { take } from '../src/repositories/movements';
+import {
+  createOrGetCategory,
+  touchCategory,
+  rankCategoriesInMemory,
+  hasExactCategoryMatch,
+  type Category,
+} from '../src/repositories/categories';
 import { useDataStore } from '../src/stores/useDataStore';
 import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
 import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
 import { PlacePicker } from '../src/ui/PlacePicker';
+import { InlineCombobox } from '../src/ui/InlineCombobox';
 import { FormShell, Field } from '../src/ui/FormShell';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
 
@@ -30,7 +38,7 @@ export default function NewItemScreen() {
     ? rawParams.defaultName[0]
     : rawParams.defaultName;
 
-  const { places, refresh } = useDataStore();
+  const { places, categories, refresh } = useDataStore();
 
   const cameraRequestId = useRef(`camera-${Date.now()}-${Math.random().toString(36).slice(2)}`).current;
   const pendingPhotoRequestId = usePendingPhoto((s) => s.requestId);
@@ -41,17 +49,33 @@ export default function NewItemScreen() {
   const [nameError, setNameError] = useState('');
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [selectedPlace, setSelectedPlace] = useState<{ id: string; name: string } | null>(null);
-  const [category, setCategory] = useState('');
+  const [categoryInput, setCategoryInput] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null);
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [placePicker, setPlacePicker] = useState(false);
+
+  const recentCategories = useMemo(
+    () => [...categories].sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, 5),
+    [categories],
+  );
+
+  const categorySuggestions = useMemo(() => {
+    if (!categoryInput.trim()) return recentCategories;
+    return rankCategoriesInMemory(categories, categoryInput);
+  }, [categoryInput, categories, recentCategories]);
+
+  const categoryExactMatch = useMemo(
+    () => categoryInput.trim() ? hasExactCategoryMatch(categories, categoryInput) : false,
+    [categoryInput, categories],
+  );
 
   useEffect(() => {
     if (pendingPhotoRequestId === cameraRequestId && pendingPhotoUri) {
       setPhotoUri(pendingPhotoUri);
       clearPendingPhoto();
     }
-  }, [pendingPhotoRequestId, pendingPhotoUri]);
+  }, [pendingPhotoRequestId, pendingPhotoUri]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -103,10 +127,24 @@ export default function NewItemScreen() {
         savedPhotoUri = destPath;
       }
 
+      let finalCategoryId: string | undefined;
+      let finalCategoryName: string | undefined;
+      if (selectedCategory) {
+        finalCategoryId = selectedCategory.id;
+        finalCategoryName = selectedCategory.name;
+        await touchCategory(selectedCategory.id);
+      } else if (categoryInput.trim()) {
+        const cat = await createOrGetCategory(categoryInput.trim());
+        finalCategoryId = cat.id;
+        finalCategoryName = cat.name;
+        await touchCategory(cat.id);
+      }
+
       const item = await createItem({
         name: name.trim(),
         photoUri: savedPhotoUri,
-        category: category.trim() || undefined,
+        categoryId: finalCategoryId,
+        categoryName: finalCategoryName,
         notes: notes.trim() || undefined,
       });
 
@@ -182,13 +220,30 @@ export default function NewItemScreen() {
 
       {/* Category */}
       <Field label="Category">
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. Electronics, Tools…"
-          placeholderTextColor={colors.textTertiary}
-          value={category}
-          onChangeText={setCategory}
-          autoCapitalize="words"
+        <InlineCombobox
+          value={categoryInput}
+          onChangeText={(text) => {
+            setCategoryInput(text);
+            setSelectedCategory(null);
+          }}
+          suggestions={categorySuggestions}
+          hasExactMatch={categoryExactMatch}
+          onSelect={(cat) => {
+            setSelectedCategory(cat);
+            setCategoryInput(cat.name);
+          }}
+          onCreate={(name) => {
+            createOrGetCategory(name).then((cat) => {
+              setSelectedCategory(cat);
+              setCategoryInput(cat.name);
+              refresh();
+            });
+          }}
+          selectedCategory={selectedCategory}
+          onClearSelection={() => {
+            setSelectedCategory(null);
+            setCategoryInput('');
+          }}
         />
       </Field>
 

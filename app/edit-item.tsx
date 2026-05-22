@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,17 +6,24 @@ import {
   StyleSheet,
   TouchableOpacity,
   Image,
-  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
 import { updateItem } from '../src/repositories/items';
+import {
+  createOrGetCategory,
+  touchCategory,
+  rankCategoriesInMemory,
+  hasExactCategoryMatch,
+  type Category,
+} from '../src/repositories/categories';
 import { useDataStore } from '../src/stores/useDataStore';
 import { Button } from '../src/ui/Button';
 import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
+import { InlineCombobox } from '../src/ui/InlineCombobox';
 import { FormShell, Field } from '../src/ui/FormShell';
 import { ConfirmationModal } from '../src/ui/ChoiceModal';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
@@ -25,7 +32,7 @@ export default function EditItemScreen() {
   const rawParams = useLocalSearchParams<{ id?: string }>();
   const itemId = Array.isArray(rawParams.id) ? rawParams.id[0] : rawParams.id;
 
-  const { items, refresh } = useDataStore();
+  const { items, categories, refresh } = useDataStore();
   const item = items.find((i) => i.id === itemId);
 
   const cameraRequestId = useRef(`camera-${Date.now()}-${Math.random().toString(36).slice(2)}`).current;
@@ -39,9 +46,41 @@ export default function EditItemScreen() {
   const [photoChanged, setPhotoChanged] = useState(false);
   const [pendingPhotoDeletes, setPendingPhotoDeletes] = useState<string[]>([]);
   const [photoDeleteConfirm, setPhotoDeleteConfirm] = useState(false);
-  const [category, setCategory] = useState(item?.category ?? '');
+  const [categoryInput, setCategoryInput] = useState(item?.category ?? '');
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(() => {
+    if (item?.categoryId && item?.category) {
+      return { id: item.categoryId, name: item.category, normalizedName: '', lastUsedAt: 0, createdAt: 0 };
+    }
+    return null;
+  });
   const [notes, setNotes] = useState(item?.notes ?? '');
   const [saving, setSaving] = useState(false);
+
+  const recentCategories = useMemo(
+    () => [...categories].sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, 5),
+    [categories],
+  );
+
+  const categorySuggestions = useMemo(() => {
+    if (!categoryInput.trim()) return recentCategories;
+    return rankCategoriesInMemory(categories, categoryInput);
+  }, [categoryInput, categories, recentCategories]);
+
+  const categoryExactMatch = useMemo(
+    () => categoryInput.trim() ? hasExactCategoryMatch(categories, categoryInput) : false,
+    [categoryInput, categories],
+  );
+
+  useEffect(() => {
+    if (pendingPhotoRequestId === cameraRequestId && pendingPhotoUri) {
+      if (photoUri && photoUri === item?.photoUri) {
+        setPendingPhotoDeletes((prev) => (prev.includes(photoUri) ? prev : [...prev, photoUri]));
+      }
+      setPhotoUri(pendingPhotoUri);
+      setPhotoChanged(true);
+      clearPendingPhoto();
+    }
+  }, [pendingPhotoRequestId, pendingPhotoUri]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!item) {
     return (
@@ -80,17 +119,6 @@ export default function EditItemScreen() {
     setPhotoChanged(true);
   }
 
-  useEffect(() => {
-    if (pendingPhotoRequestId === cameraRequestId && pendingPhotoUri) {
-      if (photoUri && photoUri === item?.photoUri) {
-        setPendingPhotoDeletes((prev) => (prev.includes(photoUri) ? prev : [...prev, photoUri]));
-      }
-      setPhotoUri(pendingPhotoUri);
-      setPhotoChanged(true);
-      clearPendingPhoto();
-    }
-  }, [pendingPhotoRequestId, pendingPhotoUri]);
-
   function takePhoto() {
     router.push({ pathname: '/camera', params: { requestId: cameraRequestId } });
   }
@@ -114,10 +142,20 @@ export default function EditItemScreen() {
         savedPhotoUri = destPath;
       }
 
+      let finalCategoryId: string | undefined;
+      if (selectedCategory) {
+        finalCategoryId = selectedCategory.id;
+        await touchCategory(selectedCategory.id);
+      } else if (categoryInput.trim()) {
+        const cat = await createOrGetCategory(categoryInput.trim());
+        finalCategoryId = cat.id;
+        await touchCategory(cat.id);
+      }
+
       await updateItem(item!.id, {
         name: trimmedName,
         photoUri: savedPhotoUri,
-        category: category.trim() || undefined,
+        categoryId: finalCategoryId,
         notes: notes.trim() || undefined,
       });
 
@@ -183,13 +221,30 @@ export default function EditItemScreen() {
 
       {/* Category */}
       <Field label="Category">
-        <TextInput
-          style={styles.input}
-          placeholder="e.g. Electronics, Tools…"
-          placeholderTextColor={colors.textTertiary}
-          value={category}
-          onChangeText={setCategory}
-          autoCapitalize="words"
+        <InlineCombobox
+          value={categoryInput}
+          onChangeText={(text) => {
+            setCategoryInput(text);
+            setSelectedCategory(null);
+          }}
+          suggestions={categorySuggestions}
+          hasExactMatch={categoryExactMatch}
+          onSelect={(cat) => {
+            setSelectedCategory(cat);
+            setCategoryInput(cat.name);
+          }}
+          onCreate={(name) => {
+            createOrGetCategory(name).then((cat) => {
+              setSelectedCategory(cat);
+              setCategoryInput(cat.name);
+              refresh();
+            });
+          }}
+          selectedCategory={selectedCategory}
+          onClearSelection={() => {
+            setSelectedCategory(null);
+            setCategoryInput('');
+          }}
         />
       </Field>
 
