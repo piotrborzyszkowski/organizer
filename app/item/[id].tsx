@@ -3,6 +3,7 @@ import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { Button } from '../../src/ui/Button';
 import { IconButton } from '../../src/ui/IconButton';
@@ -13,6 +14,7 @@ import { ConfirmationModal } from '../../src/ui/ChoiceModal';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
 import { formatPlaceLabel } from '../../src/utils/placeLabel';
+import { PlaceHierarchyLabel } from '../../src/ui/PlaceHierarchyLabel';
 import {
   take,
   returnToRemembered,
@@ -196,30 +198,40 @@ export default function ItemDetailScreen() {
               ) : null}
             </View>
           ) : currentPlace ? (
-            <View style={styles.currentCard}>
-              <View style={styles.storedBadgeRow}>
-                <View style={styles.storedBadge}>
-                  <Text style={styles.storedBadgeText}>
-                    Stored in {formatPlaceLabel(currentPlace, placesById)}
-                  </Text>
-                </View>
+            <TouchableOpacity
+              style={styles.currentCard}
+              onPress={() => router.push(`/place/${currentPlace.id}`)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`Place, ${currentPlace.name}`}
+            >
+              <View style={styles.currentCardHeader}>
+                <Text style={styles.currentLabel}>Place</Text>
+                <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
               </View>
               {currentPlace.photoUri ? (
                 <Image source={{ uri: currentPlace.photoUri }} style={styles.currentPhoto} />
               ) : (
                 <NoPhotoPlaceholder size={100} />
               )}
-              <Text style={styles.currentPlaceName}>
-                {formatPlaceLabel(currentPlace, placesById)}
-              </Text>
+              <PlaceHierarchyLabel
+                place={currentPlace}
+                placesById={placesById}
+                primaryStyle={styles.currentPlaceName}
+              />
               {currentPlace.notes ? (
                 <Text style={styles.currentNotes}>{currentPlace.notes}</Text>
               ) : null}
               <Text style={styles.currentTime}>
                 Updated {formatRelativeTime(currentPlacement.savedAt)}
               </Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.noPlaceRow}>
+              <Text style={styles.currentLabel}>Place</Text>
+              <Text style={styles.noPlaceValue}>No place assigned</Text>
             </View>
-          ) : null}
+          )}
 
           {/* Take into hand */}
           {isInHand ? null : (
@@ -343,20 +355,38 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     gap: 12,
   },
-  storedBadgeRow: { flexDirection: 'row', alignSelf: 'stretch', marginBottom: spacing.xs },
-  storedBadge: {
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  storedBadgeText: { ...typography.label, color: colors.textSecondary, fontWeight: '600' },
   currentCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     padding: spacing.lg,
     alignItems: 'center',
     gap: spacing.sm,
+    minHeight: 44,
+  },
+  currentCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    alignSelf: 'stretch',
+    minHeight: 24,
+  },
+  currentLabel: {
+    ...typography.label,
+    color: colors.textSecondary,
+  },
+  noPlaceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    minHeight: 44,
+  },
+  noPlaceValue: {
+    ...typography.body,
+    color: colors.textTertiary,
   },
   currentPhoto: { width: 100, height: 100, borderRadius: radius.md, resizeMode: 'cover' },
   currentPlaceName: { ...typography.h2, color: colors.textPrimary, textAlign: 'center' },
