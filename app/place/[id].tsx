@@ -13,7 +13,6 @@ import {
 import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useDataStore } from '../../src/stores/useDataStore';
-import { togglePlaceFavorite } from '../../src/repositories/places';
 import {
   take,
   takeMany,
@@ -122,12 +121,6 @@ export default function PlaceDetailScreen() {
       }
     }, [placeId]), // eslint-disable-line react-hooks/exhaustive-deps
   );
-
-  async function handleToggleFavorite() {
-    if (!place) return;
-    await togglePlaceFavorite(place.id, !place.isFavorite);
-    await refresh();
-  }
 
   const selectionMode = selectedIds.size > 0;
 
@@ -248,13 +241,6 @@ export default function PlaceDetailScreen() {
           title: place.name,
           headerRight: () => (
             <View style={styles.headerRight}>
-              <TouchableOpacity onPress={handleToggleFavorite} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Ionicons
-                  name={place.isFavorite ? 'star' : 'star-outline'}
-                  size={22}
-                  color={place.isFavorite ? colors.accent : colors.textSecondary}
-                />
-              </TouchableOpacity>
               <IconButton
                 name="pencil-outline"
                 onPress={() => router.push({ pathname: '/edit-place', params: { id: place.id } })}
