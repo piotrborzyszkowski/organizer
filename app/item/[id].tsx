@@ -265,9 +265,12 @@ export default function ItemDetailScreen() {
             </View>
           )}
 
-          {/* Take into hand */}
+          {/* Actions */}
           {isInHand ? null : (
-            <Button label="Take into hand" onPress={handleTake} />
+            <View style={styles.actionsColumn}>
+              <Button label="Set location" onPress={() => setPlacePickerVisible(true)} />
+              <Button label="Take into hand" variant="secondary" onPress={handleTake} />
+            </View>
           )}
 
           {/* History */}
@@ -430,6 +433,9 @@ const styles = StyleSheet.create({
   noPlaceValue: {
     ...typography.body,
     color: colors.textTertiary,
+  },
+  actionsColumn: {
+    gap: spacing.sm,
   },
   currentPhoto: { width: 100, height: 100, borderRadius: radius.md, resizeMode: 'cover' },
   currentPlaceName: { ...typography.h2, color: colors.textPrimary, textAlign: 'center' },
