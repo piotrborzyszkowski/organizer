@@ -38,7 +38,7 @@ import { PutItemHereSheet } from '../../src/ui/PutItemHereSheet';
 import { setPendingToast, consumePendingToast } from '../../src/stores/pendingToast';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
-import { formatPlaceLabel } from '../../src/utils/placeLabel';
+import { formatPlaceLabel, formatPlaceHierarchy } from '../../src/utils/placeLabel';
 import type { Item } from '../../src/repositories/items';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -233,6 +233,7 @@ export default function PlaceDetailScreen() {
   }
 
   const placeLabel = formatPlaceLabel(place, placesById);
+  const placeHierarchy = formatPlaceHierarchy(place, placesById);
 
   return (
     <>
@@ -280,8 +281,10 @@ export default function PlaceDetailScreen() {
         {/* Place meta */}
         <View style={styles.metaCard}>
           <Text style={styles.placeName}>{place.name}</Text>
-          {place.parentPlaceId ? (
-            <Text style={styles.placeBreadcrumb}>{placeLabel}</Text>
+          {placeHierarchy.secondary ? (
+            <Text style={styles.placeBreadcrumb} numberOfLines={2}>
+              {placeHierarchy.secondary}
+            </Text>
           ) : place.room ? (
             <Text style={styles.placeRoom}>{place.room}</Text>
           ) : null}

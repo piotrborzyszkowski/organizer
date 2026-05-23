@@ -16,7 +16,7 @@ import { markPlaceUsed } from '../repositories/places';
 import type { Place } from '../repositories/places';
 import { colors, spacing, radius, typography } from '../theme/tokens';
 import { filterPlaces, PLACE_SEARCH_RESULT_CAP } from '../lib/placeSearch';
-import { formatFullPlacePath } from '../utils/placeLabel';
+import { PlaceHierarchyLabel } from './PlaceHierarchyLabel';
 
 export type PlacePickerMode = 'tap-to-confirm' | 'confirm-via-footer';
 
@@ -99,9 +99,7 @@ export function PlacePicker({
         ) : (
           <NoPhotoPlaceholder size={40} />
         )}
-        <Text style={styles.rowName} numberOfLines={1}>
-          {formatFullPlacePath(place, placesById, { maxChars: 60 })}
-        </Text>
+        <PlaceHierarchyLabel place={place} placesById={placesById} />
         {isSelected ? (
           <Ionicons name="checkmark" size={18} color={colors.accent} />
         ) : null}
@@ -285,11 +283,6 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: radius.sm,
     resizeMode: 'cover',
-  },
-  rowName: {
-    ...typography.body,
-    color: colors.textPrimary,
-    flex: 1,
   },
   emptyState: {
     paddingVertical: spacing.xl,
