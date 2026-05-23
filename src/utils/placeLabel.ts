@@ -58,3 +58,30 @@ export function formatFullPlacePath(
   }
   return leaf;
 }
+
+/**
+ * Formats a place's deep name leaf-first with "Inside" as separator:
+ * "Drawer Inside Kitchen Inside Home". Returns just the place name when no parents.
+ * Falls back to the plain place name if any ancestor lookup fails.
+ */
+export function formatDeepPlaceName(
+  place: { id: string; name: string; parentPlaceId?: string } | undefined,
+  placesById: Map<string, { id: string; name: string; parentPlaceId?: string }>,
+): string {
+  if (!place) return '';
+  try {
+    const chain: string[] = [place.name];
+    let current = place;
+    const seen = new Set<string>([place.id]);
+    while (current.parentPlaceId) {
+      const parent = placesById.get(current.parentPlaceId);
+      if (!parent || seen.has(parent.id)) break;
+      seen.add(parent.id);
+      chain.push(parent.name);
+      current = parent;
+    }
+    return chain.join(' Inside ');
+  } catch {
+    return place.name;
+  }
+}

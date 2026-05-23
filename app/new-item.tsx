@@ -5,7 +5,6 @@ import {
   TextInput,
   StyleSheet,
   TouchableOpacity,
-  Image,
   Alert,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -26,7 +25,7 @@ import {
 import { useDataStore } from '../src/stores/useDataStore';
 import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
-import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
+import { EditablePhotoSection } from '../src/ui/EditablePhotoSection';
 import { PlacePicker } from '../src/ui/PlacePicker';
 import { InlineCombobox } from '../src/ui/InlineCombobox';
 import { FormShell, Field } from '../src/ui/FormShell';
@@ -79,9 +78,12 @@ export default function NewItemScreen() {
 
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') return;
+    if (status !== 'granted') {
+      Alert.alert('Allow photo access to choose an image.');
+      return;
+    }
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.7,
@@ -91,6 +93,10 @@ export default function NewItemScreen() {
 
   function takePhoto() {
     router.push({ pathname: '/camera', params: { requestId: cameraRequestId } });
+  }
+
+  function removePhoto() {
+    setPhotoUri(null);
   }
 
   function handleSave() {
@@ -166,26 +172,13 @@ export default function NewItemScreen() {
   return (
     <FormShell>
       {/* Photo */}
-      <View style={styles.photoSection}>
-        {photoUri ? (
-          <TouchableOpacity style={styles.photoWrapper} onPress={pickFromLibrary}>
-            <Image source={{ uri: photoUri }} style={styles.photo} />
-            <Text style={styles.changePhotoText}>Tap to change</Text>
-          </TouchableOpacity>
-        ) : (
-          <View style={styles.photoEmpty}>
-            <NoPhotoPlaceholder size={100} />
-            <View style={styles.photoButtons}>
-              <TouchableOpacity style={styles.photoBtn} onPress={takePhoto}>
-                <Text style={styles.photoBtnText}>Take photo</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.photoBtn} onPress={pickFromLibrary}>
-                <Text style={styles.photoBtnText}>Choose photo</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-      </View>
+      <EditablePhotoSection
+        photoUri={photoUri}
+        editable
+        onTakePhoto={takePhoto}
+        onChooseFromLibrary={pickFromLibrary}
+        onRemove={removePhoto}
+      />
 
       {/* Name */}
       <Field label="Item name" required error={nameError}>
@@ -283,43 +276,6 @@ export default function NewItemScreen() {
 }
 
 const styles = StyleSheet.create({
-  photoSection: {
-    alignItems: 'center',
-  },
-  photoWrapper: {
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  photo: {
-    width: 120,
-    height: 120,
-    borderRadius: radius.md,
-    resizeMode: 'cover',
-  },
-  changePhotoText: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
-  photoEmpty: {
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  photoButtons: {
-    flexDirection: 'row',
-    gap: spacing.md,
-  },
-  photoBtn: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  photoBtnText: {
-    ...typography.label,
-    color: colors.textSecondary,
-  },
   input: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,

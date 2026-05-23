@@ -13,7 +13,7 @@ import {
 import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useDataStore } from '../../src/stores/useDataStore';
-import { togglePlaceFavorite } from '../../src/repositories/places';
+import { togglePlaceFavorite, setPlaceParent } from '../../src/repositories/places';
 import {
   take,
   takeMany,
@@ -36,6 +36,8 @@ import { EmptyState } from '../../src/ui/EmptyState';
 import { Toast } from '../../src/ui/Toast';
 import { DeletePlaceFlow } from '../../src/ui/DeletePlaceFlow';
 import { PutItemHereSheet } from '../../src/ui/PutItemHereSheet';
+import { PlacePicker } from '../../src/ui/PlacePicker';
+import { FullScreenPhotoPreview } from '../../src/ui/FullScreenPhotoPreview';
 import { setPendingToast, consumePendingToast } from '../../src/stores/pendingToast';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
@@ -107,6 +109,8 @@ export default function PlaceDetailScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [deleteFlowPlaceId, setDeleteFlowPlaceId] = useState<string | null>(null);
   const [sheetVisible, setSheetVisible] = useState(false);
+  const [photoPreviewVisible, setPhotoPreviewVisible] = useState(false);
+  const [innerPlacePickerVisible, setInnerPlacePickerVisible] = useState(false);
 
   // Undo handler — stores the async rollback logic; updated before each toast show
   const undoActionRef = useRef<(() => Promise<void>) | null>(null);
@@ -205,6 +209,44 @@ export default function PlaceDetailScreen() {
     }
   }
 
+  async function handleAddInnerPlaceExisting(selected: { id: string; name: string }) {
+    if (!place) return;
+    setInnerPlacePickerVisible(false);
+    try {
+      const result = await setPlaceParent(selected.id, place.id, placesById);
+      if (result === 'already-child') {
+        setToastMessage('This place is already inside this parent');
+        setToastVisible(true);
+        return;
+      }
+      if (result === 'cycle') {
+        setToastMessage("Couldn't add this place. Try again.");
+        setToastVisible(true);
+        return;
+      }
+      await refresh();
+      setInnerOpen(true);
+      setToastMessage('Inner place added');
+      setToastVisible(true);
+    } catch {
+      setToastMessage("Couldn't add this place. Try again.");
+      setToastVisible(true);
+    }
+  }
+
+  function handleCreateNewInnerPlace(defaultName?: string) {
+    if (!place) return;
+    setInnerPlacePickerVisible(false);
+    router.push({
+      pathname: '/new-place',
+      params: {
+        parentId: place.id,
+        parentName: place.name,
+        ...(defaultName ? { defaultName } : {}),
+      },
+    });
+  }
+
   async function handleReturnFromHere(movement: Movement, itemName: string) {
     const result = await returnToRemembered(movement.itemId);
     if (result.resolvedPlaceId) {
@@ -282,10 +324,17 @@ export default function PlaceDetailScreen() {
       ) : null}
 
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        {/* Place photo */}
+        {/* Place photo — tap to preview (read-only; edits go through /edit-place) */}
         <View style={styles.photoSection}>
           {place.photoUri ? (
-            <Image source={{ uri: place.photoUri }} style={styles.photo} />
+            <TouchableOpacity
+              onPress={() => setPhotoPreviewVisible(true)}
+              activeOpacity={0.9}
+              accessibilityLabel="Open photo preview"
+              accessibilityRole="imagebutton"
+            >
+              <Image source={{ uri: place.photoUri }} style={styles.photo} />
+            </TouchableOpacity>
           ) : (
             <NoPhotoPlaceholder size={120} />
           )}
@@ -312,13 +361,10 @@ export default function PlaceDetailScreen() {
           </View>
           <TouchableOpacity
             style={styles.secondaryAction}
-            onPress={() =>
-              router.push({
-                pathname: '/new-place',
-                params: { parentId: place.id, parentName: place.name },
-              })
-            }
+            onPress={() => setInnerPlacePickerVisible(true)}
             activeOpacity={0.7}
+            accessibilityLabel="Add inner place"
+            accessibilityRole="button"
           >
             <Text style={styles.secondaryActionText}>Add inner place</Text>
           </TouchableOpacity>
@@ -483,14 +529,7 @@ export default function PlaceDetailScreen() {
               {innerPlaces.length === 0 ? (
                 <View style={styles.innerEmpty}>
                   <Text style={styles.innerEmptyText}>No inner places yet</Text>
-                  <TouchableOpacity
-                    onPress={() =>
-                      router.push({
-                        pathname: '/new-place',
-                        params: { parentId: place.id, parentName: place.name },
-                      })
-                    }
-                  >
+                  <TouchableOpacity onPress={() => setInnerPlacePickerVisible(true)}>
                     <Text style={styles.innerEmptyAction}>+ Add inner place</Text>
                   </TouchableOpacity>
                 </View>
@@ -539,6 +578,29 @@ export default function PlaceDetailScreen() {
           await refresh();
           router.back();
         }}
+      />
+
+      {innerPlacePickerVisible ? (
+        <PlacePicker
+          places={places}
+          title="Add inner place"
+          excludePlaceIds={
+            new Set<string>([
+              place.id,
+              ...innerPlaces.map((p) => p.id),
+            ])
+          }
+          onSelect={handleAddInnerPlaceExisting}
+          onCreateNew={handleCreateNewInnerPlace}
+          onDismiss={() => setInnerPlacePickerVisible(false)}
+          autoFocusSearch
+        />
+      ) : null}
+
+      <FullScreenPhotoPreview
+        visible={photoPreviewVisible}
+        uri={place.photoUri ?? null}
+        onDismiss={() => setPhotoPreviewVisible(false)}
       />
     </>
   );

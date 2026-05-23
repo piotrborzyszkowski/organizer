@@ -16,7 +16,7 @@ import { markPlaceUsed } from '../repositories/places';
 import type { Place } from '../repositories/places';
 import { colors, spacing, radius, typography } from '../theme/tokens';
 import { filterPlaces, PLACE_SEARCH_RESULT_CAP } from '../lib/placeSearch';
-import { formatFullPlacePath } from '../utils/placeLabel';
+import { formatDeepPlaceName } from '../utils/placeLabel';
 
 export type PlacePickerMode = 'tap-to-confirm' | 'confirm-via-footer';
 
@@ -87,12 +87,15 @@ export function PlacePicker({
 
   function renderRow(place: Place) {
     const isSelected = pendingSelectedId === place.id;
+    const deepName = formatDeepPlaceName(place, placesById);
     return (
       <TouchableOpacity
         key={place.id}
         style={[styles.row, isSelected && styles.rowSelected]}
         onPress={() => handleRowTap(place)}
         activeOpacity={0.75}
+        accessibilityLabel={deepName}
+        accessibilityRole="button"
       >
         {place.photoUri ? (
           <Image source={{ uri: place.photoUri }} style={styles.rowThumb} />
@@ -100,7 +103,7 @@ export function PlacePicker({
           <NoPhotoPlaceholder size={40} />
         )}
         <Text style={styles.rowName} numberOfLines={1}>
-          {formatFullPlacePath(place, placesById, { maxChars: 60 })}
+          {deepName}
         </Text>
         {isSelected ? (
           <Ionicons name="checkmark" size={18} color={colors.accent} />
@@ -126,8 +129,8 @@ export function PlacePicker({
           <View style={styles.searchInputRow}>
             <Ionicons name="search" size={16} color={colors.textTertiary} style={styles.searchIcon} />
             <TextInput
-              accessibilityLabel="Search locations"
-              placeholder="Search places"
+              accessibilityLabel="Search places"
+              placeholder="Type a place name"
               placeholderTextColor={colors.textTertiary}
               style={styles.searchInput}
               value={query}
@@ -149,16 +152,18 @@ export function PlacePicker({
           </View>
         </View>
 
-        {/* + New place */}
+        {/* Create new place */}
         {onCreateNew ? (
           <TouchableOpacity
             style={styles.newPlaceRow}
             onPress={() => onCreateNew(trimmedQuery || undefined)}
             activeOpacity={0.75}
+            accessibilityLabel="Create new place"
+            accessibilityRole="button"
           >
             <Ionicons name="add" size={18} color={colors.accent} />
             <Text style={styles.newPlaceText}>
-              {trimmedQuery ? `+ New place "${trimmedQuery}"` : '+ New place'}
+              {trimmedQuery ? `Create new place "${trimmedQuery}"` : 'Create new place'}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -179,11 +184,13 @@ export function PlacePicker({
           ListEmptyComponent={
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>
-                {trimmedQuery ? 'No places match this search' : 'No places yet'}
+                {trimmedQuery ? 'No places found.' : 'No places yet'}
               </Text>
-              {trimmedQuery ? null : (
-                <Text style={styles.emptyHelper}>Create a place to get started.</Text>
-              )}
+              <Text style={styles.emptyHelper}>
+                {trimmedQuery
+                  ? 'Create a new place or refine your search.'
+                  : 'Create a place to get started.'}
+              </Text>
             </View>
           }
           contentContainerStyle={styles.listContent}

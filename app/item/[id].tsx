@@ -8,6 +8,7 @@ import { Button } from '../../src/ui/Button';
 import { IconButton } from '../../src/ui/IconButton';
 import { NoPhotoPlaceholder } from '../../src/ui/NoPhotoPlaceholder';
 import { PlacePicker } from '../../src/ui/PlacePicker';
+import { FullScreenPhotoPreview } from '../../src/ui/FullScreenPhotoPreview';
 import { Toast } from '../../src/ui/Toast';
 import { ConfirmationModal } from '../../src/ui/ChoiceModal';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
@@ -50,6 +51,8 @@ export default function ItemDetailScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [undoMovementId, setUndoMovementId] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [photoPreviewVisible, setPhotoPreviewVisible] = useState(false);
+  const [locationError, setLocationError] = useState('');
 
   useFocusEffect(
     useCallback(() => {
@@ -94,14 +97,19 @@ export default function ItemDetailScreen() {
   async function handlePlaceElsewhere(newPlace: { id: string; name: string }) {
     if (!item) return;
     setPlacePickerVisible(false);
-    const m = await placeElsewhere(item.id, newPlace.id);
-    await createPlacement(item.id, newPlace.id);
-    await markPlaceUsed(newPlace.id);
-    setMovement(m);
-    await refresh();
-    setUndoMovementId(m.id);
-    setToastMessage('Location updated.');
-    setToastVisible(true);
+    try {
+      const m = await placeElsewhere(item.id, newPlace.id);
+      await createPlacement(item.id, newPlace.id);
+      await markPlaceUsed(newPlace.id);
+      setMovement(m);
+      await refresh();
+      setLocationError('');
+      setUndoMovementId(m.id);
+      setToastMessage('Location updated.');
+      setToastVisible(true);
+    } catch {
+      setLocationError("Couldn't update location. Try again.");
+    }
   }
 
   async function handleUndo() {
@@ -141,26 +149,34 @@ export default function ItemDetailScreen() {
       <Stack.Screen
         options={{
           title: item.name,
-          headerRight: () => (
-            <View style={styles.headerRight}>
-              <IconButton
-                name="pencil-outline"
-                onPress={() => router.push({ pathname: '/edit-item', params: { id: item.id } })}
-              />
-              <IconButton
-                name="trash-outline"
-                color={colors.textTertiary}
-                onPress={() => setDeleteConfirm(true)}
-              />
-            </View>
-          ),
+          headerRight: () =>
+            isInHand ? null : (
+              <View style={styles.headerRight}>
+                <IconButton
+                  name="pencil-outline"
+                  onPress={() => router.push({ pathname: '/edit-item', params: { id: item.id } })}
+                />
+                <IconButton
+                  name="trash-outline"
+                  color={colors.textTertiary}
+                  onPress={() => setDeleteConfirm(true)}
+                />
+              </View>
+            ),
         }}
       />
       <View style={styles.root}>
         <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-          {/* Item photo if available */}
+          {/* Item photo if available — tap to preview (read-only) */}
           {item.photoUri ? (
-            <Image source={{ uri: item.photoUri }} style={styles.itemPhoto} />
+            <TouchableOpacity
+              onPress={() => setPhotoPreviewVisible(true)}
+              activeOpacity={0.9}
+              accessibilityLabel="Open photo preview"
+              accessibilityRole="imagebutton"
+            >
+              <Image source={{ uri: item.photoUri }} style={styles.itemPhoto} />
+            </TouchableOpacity>
           ) : null}
 
           {/* Category / notes */}
@@ -175,24 +191,21 @@ export default function ItemDetailScreen() {
             </View>
           ) : null}
 
-          {/* In-hand state or current location */}
+          {/* In-hand state: single editable Location field */}
           {isInHand ? (
-            <View style={styles.inHandCard}>
-              <View style={styles.inHandPillRow}>
-                <View style={styles.inHandPill}>
-                  <Text style={styles.inHandPillText}>In hand</Text>
-                </View>
-              </View>
-              {takenFromPlace ? (
-                <Text style={styles.takenFromText}>
-                  from{' '}
-                  <Text
-                    style={styles.takenFromLink}
-                    onPress={() => router.push(`/place/${takenFromPlace.id}`)}
-                  >
-                    {formatPlaceLabel(takenFromPlace, placesById)}
-                  </Text>
-                </Text>
+            <View style={styles.locationField}>
+              <Text style={styles.locationLabel}>Location</Text>
+              <TouchableOpacity
+                style={styles.locationSelector}
+                onPress={() => setPlacePickerVisible(true)}
+                activeOpacity={0.7}
+                accessibilityLabel="Set location"
+                accessibilityRole="button"
+              >
+                <Text style={styles.locationPlaceholder}>Select a location</Text>
+              </TouchableOpacity>
+              {locationError ? (
+                <Text style={styles.locationError}>{locationError}</Text>
               ) : null}
             </View>
           ) : currentPlace ? (
@@ -252,20 +265,14 @@ export default function ItemDetailScreen() {
           )}
         </ScrollView>
 
-        {/* Sticky in-hand footer */}
-        {isInHand ? (
+        {/* Sticky in-hand footer — only "Return to source" remains; the Location field above handles "set location" */}
+        {isInHand && takenFromPlace ? (
           <View style={[styles.inHandFooter, { paddingBottom: 16 + insets.bottom }]}>
             <Button
-              label="Set location"
-              onPress={() => setPlacePickerVisible(true)}
+              label={`Return to ${takenFromPlace.name}`}
+              variant="secondary"
+              onPress={handleReturn}
             />
-            {takenFromPlace ? (
-              <Button
-                label={`Return to ${takenFromPlace.name}`}
-                variant="secondary"
-                onPress={handleReturn}
-              />
-            ) : null}
           </View>
         ) : null}
       </View>
@@ -294,6 +301,12 @@ export default function ItemDetailScreen() {
         onPrimary={handleConfirmDeleteItem}
         onSecondary={() => setDeleteConfirm(false)}
       />
+
+      <FullScreenPhotoPreview
+        visible={photoPreviewVisible}
+        uri={item.photoUri ?? null}
+        onDismiss={() => setPhotoPreviewVisible(false)}
+      />
     </>
   );
 }
@@ -319,22 +332,32 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   metaNotes: { ...typography.bodySmall, color: colors.textSecondary },
-  inHandCard: {
+  locationField: {
+    gap: spacing.xs,
+  },
+  locationLabel: {
+    ...typography.label,
+    color: colors.textSecondary,
+    fontWeight: '600',
+  },
+  locationSelector: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  inHandPillRow: { flexDirection: 'row' },
-  inHandPill: {
-    backgroundColor: colors.accentLight,
-    borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
+    paddingVertical: spacing.md,
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: 'center',
   },
-  inHandPillText: { ...typography.label, color: colors.accent, fontWeight: '600' },
-  takenFromText: { ...typography.body, color: colors.textSecondary },
-  takenFromLink: { color: colors.accent, textDecorationLine: 'underline' },
+  locationPlaceholder: {
+    ...typography.body,
+    color: colors.textTertiary,
+  },
+  locationError: {
+    ...typography.caption,
+    color: colors.destructive,
+  },
   inHandFooter: {
     paddingHorizontal: spacing.md,
     paddingTop: 12,
