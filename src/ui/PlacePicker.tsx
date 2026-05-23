@@ -107,7 +107,10 @@ export function PlacePicker({
   }
 
   function handleCreatePress() {
-    const params: Record<string, string> = { defaultName: trimmedQuery };
+    const params: Record<string, string> = {
+      defaultName: trimmedQuery,
+      signalCreate: '1',
+    };
     if (createParentContext) {
       params.parentId = createParentContext.id;
       params.parentName = createParentContext.name;

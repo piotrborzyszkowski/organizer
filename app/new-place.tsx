@@ -34,6 +34,7 @@ export default function NewPlaceScreen() {
     defaultName?: string;
     parentId?: string;
     parentName?: string;
+    signalCreate?: string;
   }>();
 
   function param(v: string | string[] | undefined): string | undefined {
@@ -43,6 +44,7 @@ export default function NewPlaceScreen() {
   const defaultName = param(rawParams.defaultName);
   const lockedParentId = param(rawParams.parentId);
   const lockedParentName = param(rawParams.parentName);
+  const signalCreate = param(rawParams.signalCreate) === '1';
 
   const { places, refresh } = useDataStore();
   const addFlow = useAddFlow();
@@ -151,8 +153,12 @@ export default function NewPlaceScreen() {
         addFlow.setSelectedPlace({ id: place.id, name: place.name });
       }
 
-      // Signal back to any PlacePicker caller that opened us via Create row
-      setPendingNewPlace({ id: place.id, name: place.name });
+      // Signal back to a PlacePicker caller only if this flow was launched
+      // from the picker's "Create place" row (signalCreate=1). Without the
+      // flag, the signal would leak into unrelated Add-inner-place flows.
+      if (signalCreate) {
+        setPendingNewPlace({ id: place.id, name: place.name });
+      }
 
       router.back();
     } finally {
