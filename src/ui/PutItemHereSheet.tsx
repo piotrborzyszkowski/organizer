@@ -13,6 +13,7 @@ import {
   Animated,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDataStore } from '../stores/useDataStore';
 import { searchItemsAsync } from '../search/index';
 import { placeItemHere } from '../repositories/itemPlacement';
@@ -135,15 +136,12 @@ export function PutItemHereSheet({ visible, placeId, placeName, onDismiss }: Put
   const noResults = hasQuery && results.length === 0;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onDismiss}>
-      {/* Backdrop */}
-      <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onDismiss} />
-
-      <KeyboardAvoidingView
-        style={styles.sheetWrap}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        pointerEvents="box-none"
-      >
+    <Modal visible={visible} animationType="slide" onRequestClose={onDismiss} presentationStyle="fullScreen">
+      <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
         <View style={styles.sheet}>
           {/* Sheet header */}
           <View style={styles.sheetHeader}>
@@ -265,26 +263,23 @@ export function PutItemHereSheet({ visible, placeId, placeName, onDismiss }: Put
             ) : null}
           </ScrollView>
         </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-  },
-  sheetWrap: {
+  screen: {
     flex: 1,
-    justifyContent: 'flex-end',
+    backgroundColor: colors.background,
+  },
+  flex: {
+    flex: 1,
   },
   sheet: {
+    flex: 1,
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    maxHeight: '75%',
-    paddingBottom: Platform.OS === 'ios' ? spacing.xl : spacing.lg,
   },
   sheetHeader: {
     flexDirection: 'row',

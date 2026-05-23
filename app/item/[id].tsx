@@ -5,6 +5,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useDataStore } from '../../src/stores/useDataStore';
+import { usePendingNewPlace } from '../../src/stores/usePendingNewPlace';
 import { Button } from '../../src/ui/Button';
 import { IconButton } from '../../src/ui/IconButton';
 import { NoPhotoPlaceholder } from '../../src/ui/NoPhotoPlaceholder';
@@ -92,6 +93,10 @@ export default function ItemDetailScreen() {
     setToastMessage(`Item returned to ${label}.`);
     setToastVisible(true);
   }
+
+  usePendingNewPlace((place) => {
+    handlePlaceElsewhere(place);
+  });
 
   async function handlePlaceElsewhere(newPlace: { id: string; name: string }) {
     if (!item) return;
@@ -287,6 +292,8 @@ export default function ItemDetailScreen() {
           places={places}
           onSelect={handlePlaceElsewhere}
           onDismiss={() => setPlacePickerVisible(false)}
+          allowCreate
+          autoFocusSearch
         />
       ) : null}
 

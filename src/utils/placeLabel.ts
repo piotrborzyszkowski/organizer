@@ -1,7 +1,6 @@
 import type { Place } from '../repositories/places';
 
 type PlaceLike = { id: string; name: string; parentPlaceId?: string };
-type PlaceMap = Map<string, PlaceLike>;
 
 /**
  * Compact one-line label — just the place name. Per design contract, ancestor

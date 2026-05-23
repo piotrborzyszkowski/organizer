@@ -15,6 +15,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
+import { setPendingNewPlace } from '../src/stores/pendingPlace';
 import { createPlace } from '../src/repositories/places';
 import { useDataStore } from '../src/stores/useDataStore';
 import { useAddFlow } from '../src/stores/useAddFlow';
@@ -149,6 +150,9 @@ export default function NewPlaceScreen() {
       if (addFlow.intent?.origin === 'home-items' || addFlow.intent?.origin === 'place-detail-save-item' || addFlow.intent?.origin === 'item-detail') {
         addFlow.setSelectedPlace({ id: place.id, name: place.name });
       }
+
+      // Signal back to any PlacePicker caller that opened us via Create row
+      setPendingNewPlace({ id: place.id, name: place.name });
 
       router.back();
     } finally {

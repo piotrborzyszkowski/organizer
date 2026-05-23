@@ -331,6 +331,7 @@ export default function HomeScreen() {
           places={places}
           onSelect={placeElsewhereItemId ? handlePlaceElsewhere : handleMoveSelected}
           onDismiss={() => { setMovePickerVisible(false); setPlaceElsewhereItemId(null); }}
+          allowCreate
         />
       ) : null}
 
