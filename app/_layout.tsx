@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { getDb } from '../src/db/client';
 import { initFts } from '../src/db/fts';
 import { useDataStore } from '../src/stores/useDataStore';
@@ -23,6 +24,7 @@ export default function RootLayout() {
   }, [refresh, hydrateViewMode, hydrateFirstRun]);
 
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <SafeAreaProvider>
       <StatusBar style="dark" backgroundColor={colors.background} translucent={false} />
       <Stack
@@ -57,7 +59,12 @@ export default function RootLayout() {
           name="camera"
           options={{ headerShown: false, presentation: 'fullScreenModal' }}
         />
+        <Stack.Screen
+          name="photo-viewer"
+          options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
+        />
       </Stack>
     </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

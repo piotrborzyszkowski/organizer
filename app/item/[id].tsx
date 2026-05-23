@@ -6,6 +6,10 @@ import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router
 import { Ionicons } from '@expo/vector-icons';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { usePendingNewPlace } from '../../src/stores/usePendingNewPlace';
+import { PhotoCard } from '../../src/ui/PhotoCard';
+import { PhotoActionSheet } from '../../src/ui/PhotoActionSheet';
+import { usePhotoMutation } from '../../src/ui/usePhotoMutation';
+import { updateItem } from '../../src/repositories/items';
 import { Button } from '../../src/ui/Button';
 import { IconButton } from '../../src/ui/IconButton';
 import { NoPhotoPlaceholder } from '../../src/ui/NoPhotoPlaceholder';
@@ -53,6 +57,25 @@ export default function ItemDetailScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [undoMovementId, setUndoMovementId] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [photoSheetVisible, setPhotoSheetVisible] = useState(false);
+
+  const photoMutation = usePhotoMutation({
+    entityKind: 'items',
+    onPhotoChanged: async (newUri) => {
+      if (!item) return;
+      const oldUri = item.photoUri;
+      await updateItem(item.id, {
+        name: item.name,
+        photoUri: newUri,
+        categoryId: item.categoryId,
+        notes: item.notes,
+      });
+      await refresh();
+      if (oldUri && oldUri !== newUri) {
+        FileSystem.deleteAsync(oldUri, { idempotent: true }).catch(() => {});
+      }
+    },
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -166,9 +189,13 @@ export default function ItemDetailScreen() {
       <View style={styles.root}>
         <ScrollView style={styles.container} contentContainerStyle={styles.content}>
           {/* Item photo if available */}
-          {item.photoUri ? (
-            <Image source={{ uri: item.photoUri }} style={styles.itemPhoto} />
-          ) : null}
+          {/* Photo */}
+          <PhotoCard
+            photoUri={item.photoUri}
+            busy={photoMutation.busy}
+            onEditPress={() => setPhotoSheetVisible(true)}
+            photoSize={200}
+          />
 
           {/* Category / notes */}
           {item.category || item.notes ? (
@@ -296,6 +323,15 @@ export default function ItemDetailScreen() {
           autoFocusSearch
         />
       ) : null}
+
+      <PhotoActionSheet
+        visible={photoSheetVisible}
+        hasPhoto={!!item.photoUri}
+        onTakePhoto={photoMutation.takePhoto}
+        onChooseFromDevice={photoMutation.chooseFromDevice}
+        onRemovePhoto={photoMutation.removePhoto}
+        onDismiss={() => setPhotoSheetVisible(false)}
+      />
 
       <Toast
         message={toastMessage}
