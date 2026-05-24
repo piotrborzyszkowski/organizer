@@ -113,61 +113,60 @@ export default function PhotoViewerScreen() {
   return (
     <>
       <Stack.Screen options={{ headerShown: false, contentStyle: { backgroundColor: '#000' } }} />
-      <GestureHandlerRootView style={styles.root}>
-        <View style={styles.backdrop}>
-          {uri ? (
-            <GestureDetector gesture={composed}>
-              <Animated.View style={[styles.imageWrap, animatedStyle]} pointerEvents="box-none">
-                {loading && !errored ? (
-                  <ActivityIndicator
-                    size="large"
-                    color={colors.white}
-                    style={StyleSheet.absoluteFill}
-                  />
-                ) : null}
-                {errored ? (
-                  <View style={styles.errorWrap}>
-                    <Text style={styles.errorText}>Couldn&apos;t load photo.</Text>
-                  </View>
-                ) : (
-                  <Image
-                    source={{ uri }}
-                    style={styles.image}
-                    resizeMode="contain"
-                    onLoadStart={() => setLoading(true)}
-                    onLoadEnd={() => setLoading(false)}
-                    onError={() => { setErrored(true); setLoading(false); }}
-                  />
-                )}
-              </Animated.View>
-            </GestureDetector>
-          ) : (
-            <View style={styles.errorWrap}>
-              <Text style={styles.errorText}>Couldn&apos;t load photo.</Text>
-            </View>
-          )}
-
-          <View
-            pointerEvents="box-none"
-            style={[
-              styles.closeHitArea,
-              { top: insets.top + CLOSE_TOP_GAP - (CLOSE_HIT_SIZE - CLOSE_SCRIM_SIZE) / 2 },
-            ]}
-          >
-            <TouchableOpacity
-              onPress={dismiss}
-              accessibilityRole="button"
-              accessibilityLabel="Close photo preview"
-              style={styles.closeHit}
-              activeOpacity={0.7}
-            >
-              <View style={styles.closeScrim}>
-                <Ionicons name="close" size={20} color="#FFFFFF" />
+      <View style={styles.root}>
+        <GestureHandlerRootView style={StyleSheet.absoluteFill}>
+          <View style={styles.backdrop}>
+            {uri ? (
+              <GestureDetector gesture={composed}>
+                <Animated.View style={[styles.imageWrap, animatedStyle]} pointerEvents="box-none">
+                  {loading && !errored ? (
+                    <ActivityIndicator
+                      size="large"
+                      color={colors.white}
+                      style={StyleSheet.absoluteFill}
+                    />
+                  ) : null}
+                  {errored ? (
+                    <View style={styles.errorWrap}>
+                      <Text style={styles.errorText}>Couldn&apos;t load photo.</Text>
+                    </View>
+                  ) : (
+                    <Image
+                      source={{ uri }}
+                      style={styles.image}
+                      resizeMode="contain"
+                      onLoadStart={() => setLoading(true)}
+                      onLoadEnd={() => setLoading(false)}
+                      onError={() => { setErrored(true); setLoading(false); }}
+                    />
+                  )}
+                </Animated.View>
+              </GestureDetector>
+            ) : (
+              <View style={styles.errorWrap}>
+                <Text style={styles.errorText}>Couldn&apos;t load photo.</Text>
               </View>
-            </TouchableOpacity>
+            )}
           </View>
-        </View>
-      </GestureHandlerRootView>
+        </GestureHandlerRootView>
+
+        {/* Close button — sibling of GestureHandlerRootView so the parent pan/pinch detector
+            cannot intercept the tap. Position is derived from safe-area insets directly. */}
+        <TouchableOpacity
+          onPress={dismiss}
+          accessibilityRole="button"
+          accessibilityLabel="Close photo preview"
+          activeOpacity={0.7}
+          style={[
+            styles.closeHit,
+            { top: insets.top + CLOSE_TOP_GAP - (CLOSE_HIT_SIZE - CLOSE_SCRIM_SIZE) / 2 },
+          ]}
+        >
+          <View style={styles.closeScrim}>
+            <Ionicons name="close" size={20} color="#FFFFFF" />
+          </View>
+        </TouchableOpacity>
+      </View>
     </>
   );
 }
@@ -193,17 +192,15 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  closeHitArea: {
+  closeHit: {
     position: 'absolute',
     left: CLOSE_LEFT - (CLOSE_HIT_SIZE - CLOSE_SCRIM_SIZE) / 2,
     width: CLOSE_HIT_SIZE,
     height: CLOSE_HIT_SIZE,
-  },
-  closeHit: {
-    width: CLOSE_HIT_SIZE,
-    height: CLOSE_HIT_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 10,
+    elevation: 10,
   },
   closeScrim: {
     width: CLOSE_SCRIM_SIZE,
