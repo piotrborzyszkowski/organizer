@@ -5,6 +5,7 @@ import {
   TextInput,
   StyleSheet,
   TouchableOpacity,
+  Image,
   Alert,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -23,9 +24,10 @@ import {
   type Category,
 } from '../src/repositories/categories';
 import { useDataStore } from '../src/stores/useDataStore';
+import { usePendingNewPlace } from '../src/stores/usePendingNewPlace';
 import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
-import { EditablePhotoSection } from '../src/ui/EditablePhotoSection';
+import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
 import { PlacePicker } from '../src/ui/PlacePicker';
 import { InlineCombobox } from '../src/ui/InlineCombobox';
 import { FormShell, Field } from '../src/ui/FormShell';
@@ -76,12 +78,14 @@ export default function NewItemScreen() {
     }
   }, [pendingPhotoRequestId, pendingPhotoUri]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  usePendingNewPlace((place) => {
+    setSelectedPlace(place);
+    setPlacePicker(false);
+  });
+
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Allow photo access to choose an image.');
-      return;
-    }
+    if (status !== 'granted') return;
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: true,
@@ -93,10 +97,6 @@ export default function NewItemScreen() {
 
   function takePhoto() {
     router.push({ pathname: '/camera', params: { requestId: cameraRequestId } });
-  }
-
-  function removePhoto() {
-    setPhotoUri(null);
   }
 
   function handleSave() {
@@ -172,13 +172,26 @@ export default function NewItemScreen() {
   return (
     <FormShell>
       {/* Photo */}
-      <EditablePhotoSection
-        photoUri={photoUri}
-        editable
-        onTakePhoto={takePhoto}
-        onChooseFromLibrary={pickFromLibrary}
-        onRemove={removePhoto}
-      />
+      <View style={styles.photoSection}>
+        {photoUri ? (
+          <TouchableOpacity style={styles.photoWrapper} onPress={pickFromLibrary}>
+            <Image source={{ uri: photoUri }} style={styles.photo} />
+            <Text style={styles.changePhotoText}>Tap to change</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.photoEmpty}>
+            <NoPhotoPlaceholder size={100} />
+            <View style={styles.photoButtons}>
+              <TouchableOpacity style={styles.photoBtn} onPress={takePhoto}>
+                <Text style={styles.photoBtnText}>Take photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.photoBtn} onPress={pickFromLibrary}>
+                <Text style={styles.photoBtnText}>Choose photo</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </View>
 
       {/* Name */}
       <Field label="Item name" required error={nameError}>
@@ -269,6 +282,7 @@ export default function NewItemScreen() {
           }}
           onDismiss={() => setPlacePicker(false)}
           autoFocusSearch
+          allowCreate
         />
       ) : null}
     </FormShell>
@@ -276,6 +290,43 @@ export default function NewItemScreen() {
 }
 
 const styles = StyleSheet.create({
+  photoSection: {
+    alignItems: 'center',
+  },
+  photoWrapper: {
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  photo: {
+    width: 120,
+    height: 120,
+    borderRadius: radius.md,
+    resizeMode: 'cover',
+  },
+  changePhotoText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  photoEmpty: {
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  photoButtons: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  photoBtn: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  photoBtnText: {
+    ...typography.label,
+    color: colors.textSecondary,
+  },
   input: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,

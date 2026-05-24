@@ -1,121 +1,138 @@
 import React from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet, Pressable } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  Modal,
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  Pressable,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, spacing, radius, typography } from '../theme/tokens';
 
 interface PhotoActionSheetProps {
   visible: boolean;
   hasPhoto: boolean;
   onTakePhoto: () => void;
-  onChooseFromLibrary: () => void;
-  onRemove?: () => void;
+  onChooseFromDevice: () => void;
+  onRemovePhoto?: () => void;
   onDismiss: () => void;
 }
 
+/** Bottom action sheet with Take/Choose/Remove(if photo)/Cancel options. */
 export function PhotoActionSheet({
   visible,
   hasPhoto,
   onTakePhoto,
-  onChooseFromLibrary,
-  onRemove,
+  onChooseFromDevice,
+  onRemovePhoto,
   onDismiss,
 }: PhotoActionSheetProps) {
-  const insets = useSafeAreaInsets();
-
-  function handle(action: () => void) {
-    onDismiss();
-    setTimeout(action, 0);
-  }
-
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onDismiss}>
-      <Pressable style={styles.overlay} onPress={onDismiss} />
-      <View style={[styles.sheet, { paddingBottom: spacing.md + insets.bottom }]}>
-        <TouchableOpacity
-          style={styles.action}
-          onPress={() => handle(onTakePhoto)}
-          accessibilityLabel="Take photo"
-          accessibilityRole="button"
-        >
-          <Text style={styles.actionText}>Take photo</Text>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onDismiss}>
+      <Pressable style={styles.backdrop} onPress={onDismiss} />
+      <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheetWrap}>
+        <View style={styles.sheet}>
+          <SheetButton
+            icon="camera-outline"
+            label="Take photo"
+            onPress={() => { onDismiss(); onTakePhoto(); }}
+          />
+          <View style={styles.divider} />
+          <SheetButton
+            icon="image-outline"
+            label="Choose from library"
+            onPress={() => { onDismiss(); onChooseFromDevice(); }}
+          />
+          {hasPhoto && onRemovePhoto ? (
+            <>
+              <View style={styles.divider} />
+              <SheetButton
+                icon="trash-outline"
+                label="Remove photo"
+                color={colors.destructive}
+                onPress={() => { onDismiss(); onRemovePhoto(); }}
+              />
+            </>
+          ) : null}
+        </View>
+        <TouchableOpacity style={styles.cancelBtn} onPress={onDismiss} activeOpacity={0.75}>
+          <Text style={styles.cancelText}>Cancel</Text>
         </TouchableOpacity>
-        <View style={styles.divider} />
-        <TouchableOpacity
-          style={styles.action}
-          onPress={() => handle(onChooseFromLibrary)}
-          accessibilityLabel="Choose from library"
-          accessibilityRole="button"
-        >
-          <Text style={styles.actionText}>Choose from library</Text>
-        </TouchableOpacity>
-        {hasPhoto && onRemove ? (
-          <>
-            <View style={styles.divider} />
-            <TouchableOpacity
-              style={styles.action}
-              onPress={() => handle(onRemove)}
-              accessibilityLabel="Remove photo"
-              accessibilityRole="button"
-            >
-              <Text style={[styles.actionText, styles.destructiveText]}>Remove photo</Text>
-            </TouchableOpacity>
-          </>
-        ) : null}
-        <View style={styles.cancelGap} />
-        <TouchableOpacity
-          style={[styles.action, styles.cancelAction]}
-          onPress={onDismiss}
-          accessibilityLabel="Cancel"
-          accessibilityRole="button"
-        >
-          <Text style={[styles.actionText, styles.cancelText]}>Cancel</Text>
-        </TouchableOpacity>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
 
+function SheetButton({
+  icon,
+  label,
+  color,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  color?: string;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={styles.row}
+      onPress={onPress}
+      activeOpacity={0.7}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
+      <Ionicons name={icon} size={20} color={color ?? colors.textPrimary} />
+      <Text style={[styles.rowText, color ? { color } : null]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.35)',
   },
-  sheet: {
+  sheetWrap: {
     position: 'absolute',
-    bottom: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
+    bottom: 0,
+    padding: spacing.md,
+    gap: spacing.sm,
   },
-  action: {
+  sheet: {
     backgroundColor: colors.surface,
-    minHeight: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-  },
-  actionText: {
-    ...typography.body,
-    color: colors.accent,
-    fontWeight: '500',
-  },
-  destructiveText: {
-    color: colors.destructive,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
   },
   divider: {
-    height: StyleSheet.hairlineWidth,
+    height: 1,
     backgroundColor: colors.border,
   },
-  cancelGap: {
-    height: spacing.sm,
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    minHeight: 52,
   },
-  cancelAction: {
-    borderRadius: radius.md,
+  rowText: {
+    ...typography.body,
+    color: colors.textPrimary,
+  },
+  cancelBtn: {
     backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cancelText: {
-    color: colors.textPrimary,
+    ...typography.body,
+    color: colors.accent,
     fontWeight: '600',
   },
 });

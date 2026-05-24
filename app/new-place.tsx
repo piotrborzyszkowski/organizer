@@ -5,6 +5,7 @@ import {
   TextInput,
   StyleSheet,
   TouchableOpacity,
+  Image,
   Modal,
   FlatList,
   Pressable,
@@ -14,12 +15,13 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
+import { setPendingNewPlace } from '../src/stores/pendingPlace';
 import { createPlace, setPlaceParent } from '../src/repositories/places';
 import { useDataStore } from '../src/stores/useDataStore';
 import { useAddFlow } from '../src/stores/useAddFlow';
 import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
-import { EditablePhotoSection } from '../src/ui/EditablePhotoSection';
+import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
 import { EntityCard } from '../src/ui/EntityCard';
 import { PlaceSuggestionsPanel } from '../src/ui/InlinePlacePicker';
 import { FormShell, Field } from '../src/ui/FormShell';
@@ -32,6 +34,7 @@ export default function NewPlaceScreen() {
     defaultName?: string;
     parentId?: string;
     parentName?: string;
+    signalCreate?: string;
   }>();
 
   function param(v: string | string[] | undefined): string | undefined {
@@ -41,6 +44,7 @@ export default function NewPlaceScreen() {
   const defaultName = param(rawParams.defaultName);
   const lockedParentId = param(rawParams.parentId);
   const lockedParentName = param(rawParams.parentName);
+  const signalCreate = param(rawParams.signalCreate) === '1';
 
   const { places, refresh } = useDataStore();
   const addFlow = useAddFlow();
@@ -78,10 +82,7 @@ export default function NewPlaceScreen() {
 
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Allow photo access to choose an image.');
-      return;
-    }
+    if (status !== 'granted') return;
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: true,
@@ -95,14 +96,9 @@ export default function NewPlaceScreen() {
     router.push({ pathname: '/camera', params: { requestId: cameraRequestId } });
   }
 
-  function removePhoto() {
-    setPhotoUri(null);
-  }
-
   async function handleUseExisting() {
     if (!selectedExistingPlace) return;
-    // When opened with a lockedParentId (inner-place flow), attach the selected
-    // existing place as an inner place of the parent.
+    // Inner-place flow: attach the selected existing place as a child of the locked parent.
     if (lockedParentId) {
       try {
         const placesById = new Map(places.map((p) => [p.id, p]));
@@ -176,6 +172,13 @@ export default function NewPlaceScreen() {
         addFlow.setSelectedPlace({ id: place.id, name: place.name });
       }
 
+      // Signal back to a PlacePicker caller only if this flow was launched
+      // from the picker's "Create place" row (signalCreate=1). Without the
+      // flag, the signal would leak into unrelated Add-inner-place flows.
+      if (signalCreate) {
+        setPendingNewPlace({ id: place.id, name: place.name });
+      }
+
       router.back();
     } finally {
       setSaving(false);
@@ -185,13 +188,26 @@ export default function NewPlaceScreen() {
   return (
     <FormShell>
       {/* Photo */}
-      <EditablePhotoSection
-        photoUri={photoUri}
-        editable
-        onTakePhoto={takePhoto}
-        onChooseFromLibrary={pickFromLibrary}
-        onRemove={removePhoto}
-      />
+      <View style={styles.photoSection}>
+        {photoUri ? (
+          <TouchableOpacity style={styles.photoWrapper} onPress={pickFromLibrary}>
+            <Image source={{ uri: photoUri }} style={styles.photo} />
+            <Text style={styles.changePhotoText}>Tap to change</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.photoEmpty}>
+            <NoPhotoPlaceholder size={100} />
+            <View style={styles.photoButtons}>
+              <TouchableOpacity style={styles.photoBtn} onPress={takePhoto}>
+                <Text style={styles.photoBtnText}>Take photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.photoBtn} onPress={pickFromLibrary}>
+                <Text style={styles.photoBtnText}>Choose photo</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </View>
 
       {/* Locked parent row */}
       {lockedParentId ? (
@@ -341,6 +357,43 @@ export default function NewPlaceScreen() {
 }
 
 const styles = StyleSheet.create({
+  photoSection: {
+    alignItems: 'center',
+  },
+  photoWrapper: {
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  photo: {
+    width: 120,
+    height: 120,
+    borderRadius: radius.md,
+    resizeMode: 'cover',
+  },
+  changePhotoText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  photoEmpty: {
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  photoButtons: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  photoBtn: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  photoBtnText: {
+    ...typography.label,
+    color: colors.textSecondary,
+  },
   parentRow: {
     backgroundColor: colors.surfaceElevated,
     borderRadius: radius.md,

@@ -1,34 +1,61 @@
 import type { Place } from '../repositories/places';
 
-/** Formats a place name as "Parent → Child" when the place has a parent. */
+type PlaceLike = { id: string; name: string; parentPlaceId?: string };
+
+/**
+ * Compact one-line label — just the place name. Per design contract, ancestor
+ * chains belong on a separate secondary line; inline usages (e.g. "from X")
+ * should show only the leaf name.
+ */
 export function formatPlaceLabel(
-  place: { id: string; name: string; parentPlaceId?: string } | undefined,
-  placesById: Map<string, Place>,
+  place: PlaceLike | undefined,
+  _placesById: Map<string, Place>,
 ): string {
-  if (!place) return '';
-  if (!place.parentPlaceId) return place.name;
-  const parent = placesById.get(place.parentPlaceId);
-  if (!parent) return place.name;
-  return `${parent.name} → ${place.name}`;
+  return place?.name ?? '';
 }
 
-/** Formats a place name from Quick Save context (place + optional parent name known inline). */
+/** Same as above but for Quick Save call sites that don't have placesById. */
 export function formatPlaceLabelFromParts(
   placeName: string,
-  parentName?: string,
+  _parentName?: string,
 ): string {
-  if (!parentName) return placeName;
-  return `${parentName} → ${placeName}`;
+  return placeName;
 }
 
 /**
- * Formats the full ancestor chain "Root → Mid → Leaf".
- * If the joined string exceeds maxChars, the leftmost ancestors are replaced with "…".
- * Always preserves the leaf (place) name.
+ * Two-level hierarchy formatter: primary = place name, secondary = ancestor
+ * chain rendered as "Inside Parent · Inside Grandparent · …" from nearest to
+ * farthest ancestor. Returns `secondary: null` when the place has no parent.
+ */
+export function formatPlaceHierarchy(
+  place: PlaceLike | undefined,
+  placesById: Map<string, PlaceLike>,
+): { primary: string; secondary: string | null } {
+  if (!place) return { primary: '', secondary: null };
+  const ancestors: string[] = [];
+  const seen = new Set<string>([place.id]);
+  let current: PlaceLike | undefined = place;
+  while (current?.parentPlaceId) {
+    const parent = placesById.get(current.parentPlaceId);
+    if (!parent || seen.has(parent.id)) break;
+    seen.add(parent.id);
+    ancestors.push(parent.name);
+    current = parent;
+  }
+  const secondary = ancestors.length
+    ? ancestors.map((n) => `Inside ${n}`).join(' · ')
+    : null;
+  return { primary: place.name, secondary };
+}
+
+/**
+ * Legacy full-path formatter kept only for callers that haven't migrated to
+ * the two-line PlaceHierarchyLabel yet. Returns a single-line " · "-joined
+ * ancestor chain.
  */
 export function formatFullPlacePath(
-  place: { id: string; name: string; parentPlaceId?: string } | undefined,
-  placesById: Map<string, { id: string; name: string; parentPlaceId?: string }>,
+  place: PlaceLike | undefined,
+  placesById: Map<string, PlaceLike>,
   options?: { maxChars?: number },
 ): string {
   if (!place) return '';
@@ -42,7 +69,7 @@ export function formatFullPlacePath(
     chain.unshift(parent.name);
     current = parent;
   }
-  const sep = ' → ';
+  const sep = ' · ';
   const max = options?.maxChars;
   if (!max || chain.length <= 1) return chain.join(sep);
 
@@ -57,31 +84,4 @@ export function formatFullPlacePath(
     if (remaining.length === 1) return '…' + sep + leaf;
   }
   return leaf;
-}
-
-/**
- * Formats a place's deep name leaf-first with "Inside" as separator:
- * "Drawer Inside Kitchen Inside Home". Returns just the place name when no parents.
- * Falls back to the plain place name if any ancestor lookup fails.
- */
-export function formatDeepPlaceName(
-  place: { id: string; name: string; parentPlaceId?: string } | undefined,
-  placesById: Map<string, { id: string; name: string; parentPlaceId?: string }>,
-): string {
-  if (!place) return '';
-  try {
-    const chain: string[] = [place.name];
-    let current = place;
-    const seen = new Set<string>([place.id]);
-    while (current.parentPlaceId) {
-      const parent = placesById.get(current.parentPlaceId);
-      if (!parent || seen.has(parent.id)) break;
-      seen.add(parent.id);
-      chain.push(parent.name);
-      current = parent;
-    }
-    return chain.join(' Inside ');
-  } catch {
-    return place.name;
-  }
 }

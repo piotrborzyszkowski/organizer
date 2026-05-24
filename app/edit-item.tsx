@@ -4,8 +4,10 @@ import {
   Text,
   TextInput,
   StyleSheet,
-  Alert,
+  TouchableOpacity,
+  Image,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -20,9 +22,10 @@ import {
 } from '../src/repositories/categories';
 import { useDataStore } from '../src/stores/useDataStore';
 import { Button } from '../src/ui/Button';
-import { EditablePhotoSection } from '../src/ui/EditablePhotoSection';
+import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
 import { InlineCombobox } from '../src/ui/InlineCombobox';
 import { FormShell, Field } from '../src/ui/FormShell';
+import { ConfirmationModal } from '../src/ui/ChoiceModal';
 import { colors, spacing, radius, typography } from '../src/theme/tokens';
 
 export default function EditItemScreen() {
@@ -42,6 +45,7 @@ export default function EditItemScreen() {
   const [photoUri, setPhotoUri] = useState<string | null>(item?.photoUri ?? null);
   const [photoChanged, setPhotoChanged] = useState(false);
   const [pendingPhotoDeletes, setPendingPhotoDeletes] = useState<string[]>([]);
+  const [photoDeleteConfirm, setPhotoDeleteConfirm] = useState(false);
   const [categoryInput, setCategoryInput] = useState(item?.category ?? '');
   const [selectedCategory, setSelectedCategory] = useState<Category | null>(() => {
     if (item?.categoryId && item?.category) {
@@ -88,10 +92,7 @@ export default function EditItemScreen() {
 
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('Allow photo access to choose an image.');
-      return;
-    }
+    if (status !== 'granted') return;
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: true,
@@ -111,7 +112,8 @@ export default function EditItemScreen() {
     }
   }
 
-  function removePhoto() {
+  function handleConfirmDeletePhoto() {
+    setPhotoDeleteConfirm(false);
     maybeStashCurrentForDelete();
     setPhotoUri(null);
     setPhotoChanged(true);
@@ -171,13 +173,36 @@ export default function EditItemScreen() {
   return (
     <FormShell>
       {/* Photo */}
-      <EditablePhotoSection
-        photoUri={photoUri}
-        editable
-        onTakePhoto={takePhoto}
-        onChooseFromLibrary={pickFromLibrary}
-        onRemove={removePhoto}
-      />
+      <View style={styles.photoSection}>
+        {photoUri ? (
+          <View style={styles.photoWrapper}>
+            <TouchableOpacity onPress={pickFromLibrary} activeOpacity={0.85}>
+              <Image source={{ uri: photoUri }} style={styles.photo} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.photoDeleteBtn}
+              onPress={() => setPhotoDeleteConfirm(true)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Delete photo"
+            >
+              <Ionicons name="trash-outline" size={16} color={colors.white} />
+            </TouchableOpacity>
+            <Text style={styles.changePhotoText}>Tap to change</Text>
+          </View>
+        ) : (
+          <View style={styles.photoEmpty}>
+            <NoPhotoPlaceholder size={100} />
+            <View style={styles.photoButtons}>
+              <TouchableOpacity style={styles.photoBtn} onPress={takePhoto}>
+                <Text style={styles.photoBtnText}>Take photo</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.photoBtn} onPress={pickFromLibrary}>
+                <Text style={styles.photoBtnText}>Choose photo</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </View>
 
       {/* Name */}
       <Field label="Item name" required error={nameError}>
@@ -242,6 +267,16 @@ export default function EditItemScreen() {
         <Button label="Save" onPress={handleSave} loading={saving} />
         <Button label="Cancel" onPress={() => router.back()} variant="ghost" />
       </View>
+
+      <ConfirmationModal
+        visible={photoDeleteConfirm}
+        title="Delete photo?"
+        body="This photo will be permanently removed."
+        primaryLabel="Delete photo"
+        primaryVariant="destructive"
+        onPrimary={handleConfirmDeletePhoto}
+        onSecondary={() => setPhotoDeleteConfirm(false)}
+      />
     </FormShell>
   );
 }
@@ -255,6 +290,55 @@ const styles = StyleSheet.create({
   notFoundText: {
     ...typography.body,
     color: colors.textTertiary,
+  },
+  photoSection: {
+    alignItems: 'center',
+  },
+  photoWrapper: {
+    alignItems: 'center',
+    gap: spacing.xs,
+    position: 'relative',
+  },
+  photo: {
+    width: 120,
+    height: 120,
+    borderRadius: radius.md,
+    resizeMode: 'cover',
+  },
+  photoDeleteBtn: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    backgroundColor: colors.destructive,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  changePhotoText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  photoEmpty: {
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  photoButtons: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  photoBtn: {
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.surfaceElevated,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  photoBtnText: {
+    ...typography.label,
+    color: colors.textSecondary,
   },
   input: {
     backgroundColor: colors.surface,

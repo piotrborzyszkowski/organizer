@@ -3,17 +3,22 @@ import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Image } from 'rea
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
 import { useDataStore } from '../../src/stores/useDataStore';
+import { usePendingNewPlace } from '../../src/stores/usePendingNewPlace';
+import { PhotoCard } from '../../src/ui/PhotoCard';
+import { PhotoActionSheet } from '../../src/ui/PhotoActionSheet';
+import { usePhotoMutation } from '../../src/ui/usePhotoMutation';
+import { updateItem } from '../../src/repositories/items';
 import { Button } from '../../src/ui/Button';
 import { IconButton } from '../../src/ui/IconButton';
 import { NoPhotoPlaceholder } from '../../src/ui/NoPhotoPlaceholder';
 import { PlacePicker } from '../../src/ui/PlacePicker';
-import { FullScreenPhotoPreview } from '../../src/ui/FullScreenPhotoPreview';
 import { Toast } from '../../src/ui/Toast';
 import { ConfirmationModal } from '../../src/ui/ChoiceModal';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
-import { formatPlaceLabel } from '../../src/utils/placeLabel';
+import { PlaceHierarchyLabel } from '../../src/ui/PlaceHierarchyLabel';
 import {
   take,
   returnToRemembered,
@@ -51,8 +56,26 @@ export default function ItemDetailScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [undoMovementId, setUndoMovementId] = useState<string | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
-  const [photoPreviewVisible, setPhotoPreviewVisible] = useState(false);
+  const [photoSheetVisible, setPhotoSheetVisible] = useState(false);
   const [locationError, setLocationError] = useState('');
+
+  const photoMutation = usePhotoMutation({
+    entityKind: 'items',
+    onPhotoChanged: async (newUri) => {
+      if (!item) return;
+      const oldUri = item.photoUri;
+      await updateItem(item.id, {
+        name: item.name,
+        photoUri: newUri,
+        categoryId: item.categoryId,
+        notes: item.notes,
+      });
+      await refresh();
+      if (oldUri && oldUri !== newUri) {
+        FileSystem.deleteAsync(oldUri, { idempotent: true }).catch(() => {});
+      }
+    },
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -93,6 +116,10 @@ export default function ItemDetailScreen() {
     setToastMessage(`Item returned to ${label}.`);
     setToastVisible(true);
   }
+
+  usePendingNewPlace((place) => {
+    handlePlaceElsewhere(place);
+  });
 
   async function handlePlaceElsewhere(newPlace: { id: string; name: string }) {
     if (!item) return;
@@ -167,17 +194,26 @@ export default function ItemDetailScreen() {
       />
       <View style={styles.root}>
         <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-          {/* Item photo if available — tap to preview (read-only) */}
-          {item.photoUri ? (
-            <TouchableOpacity
-              onPress={() => setPhotoPreviewVisible(true)}
-              activeOpacity={0.9}
-              accessibilityLabel="Open photo preview"
-              accessibilityRole="imagebutton"
-            >
-              <Image source={{ uri: item.photoUri }} style={styles.itemPhoto} />
-            </TouchableOpacity>
-          ) : null}
+          {/* Photo — read-only (tap to preview) when in-hand; editable PhotoCard otherwise */}
+          {isInHand ? (
+            item.photoUri ? (
+              <TouchableOpacity
+                onPress={() => router.push({ pathname: '/photo-viewer', params: { uri: item.photoUri! } })}
+                activeOpacity={0.9}
+                accessibilityLabel="Open photo preview"
+                accessibilityRole="imagebutton"
+              >
+                <Image source={{ uri: item.photoUri }} style={styles.itemPhoto} />
+              </TouchableOpacity>
+            ) : null
+          ) : (
+            <PhotoCard
+              photoUri={item.photoUri}
+              busy={photoMutation.busy}
+              onEditPress={() => setPhotoSheetVisible(true)}
+              photoSize={200}
+            />
+          )}
 
           {/* Category / notes */}
           {item.category || item.notes ? (
@@ -191,7 +227,7 @@ export default function ItemDetailScreen() {
             </View>
           ) : null}
 
-          {/* In-hand state: single editable Location field */}
+          {/* In-hand: single editable Location field. Otherwise: current place card. */}
           {isInHand ? (
             <View style={styles.locationField}>
               <Text style={styles.locationLabel}>Location</Text>
@@ -209,34 +245,47 @@ export default function ItemDetailScreen() {
               ) : null}
             </View>
           ) : currentPlace ? (
-            <View style={styles.currentCard}>
-              <View style={styles.storedBadgeRow}>
-                <View style={styles.storedBadge}>
-                  <Text style={styles.storedBadgeText}>
-                    Stored in {formatPlaceLabel(currentPlace, placesById)}
-                  </Text>
-                </View>
+            <TouchableOpacity
+              style={styles.currentCard}
+              onPress={() => router.push(`/place/${currentPlace.id}`)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+              accessibilityLabel={`Place, ${currentPlace.name}`}
+            >
+              <View style={styles.currentCardHeader}>
+                <Text style={styles.currentLabel}>Place</Text>
+                <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
               </View>
               {currentPlace.photoUri ? (
                 <Image source={{ uri: currentPlace.photoUri }} style={styles.currentPhoto} />
               ) : (
                 <NoPhotoPlaceholder size={100} />
               )}
-              <Text style={styles.currentPlaceName}>
-                {formatPlaceLabel(currentPlace, placesById)}
-              </Text>
+              <PlaceHierarchyLabel
+                place={currentPlace}
+                placesById={placesById}
+                primaryStyle={styles.currentPlaceName}
+              />
               {currentPlace.notes ? (
                 <Text style={styles.currentNotes}>{currentPlace.notes}</Text>
               ) : null}
               <Text style={styles.currentTime}>
                 Updated {formatRelativeTime(currentPlacement.savedAt)}
               </Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.noPlaceRow}>
+              <Text style={styles.currentLabel}>Place</Text>
+              <Text style={styles.noPlaceValue}>No place assigned</Text>
             </View>
-          ) : null}
+          )}
 
-          {/* Take into hand */}
+          {/* Actions */}
           {isInHand ? null : (
-            <Button label="Take into hand" onPress={handleTake} />
+            <View style={styles.actionsColumn}>
+              <Button label="Set location" onPress={() => setPlacePickerVisible(true)} />
+              <Button label="Take into hand" variant="secondary" onPress={handleTake} />
+            </View>
           )}
 
           {/* History */}
@@ -265,7 +314,7 @@ export default function ItemDetailScreen() {
           )}
         </ScrollView>
 
-        {/* Sticky in-hand footer — only "Return to source" remains; the Location field above handles "set location" */}
+        {/* Sticky in-hand footer — only "Return to source" remains; the Location field handles "set location". */}
         {isInHand && takenFromPlace ? (
           <View style={[styles.inHandFooter, { paddingBottom: 16 + insets.bottom }]}>
             <Button
@@ -282,8 +331,19 @@ export default function ItemDetailScreen() {
           places={places}
           onSelect={handlePlaceElsewhere}
           onDismiss={() => setPlacePickerVisible(false)}
+          allowCreate
+          autoFocusSearch
         />
       ) : null}
+
+      <PhotoActionSheet
+        visible={photoSheetVisible}
+        hasPhoto={!!item.photoUri}
+        onTakePhoto={photoMutation.takePhoto}
+        onChooseFromDevice={photoMutation.chooseFromDevice}
+        onRemovePhoto={photoMutation.removePhoto}
+        onDismiss={() => setPhotoSheetVisible(false)}
+      />
 
       <Toast
         message={toastMessage}
@@ -300,12 +360,6 @@ export default function ItemDetailScreen() {
         primaryVariant="destructive"
         onPrimary={handleConfirmDeleteItem}
         onSecondary={() => setDeleteConfirm(false)}
-      />
-
-      <FullScreenPhotoPreview
-        visible={photoPreviewVisible}
-        uri={item.photoUri ?? null}
-        onDismiss={() => setPhotoPreviewVisible(false)}
       />
     </>
   );
@@ -366,19 +420,40 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     gap: 12,
   },
-  storedBadgeRow: { flexDirection: 'row', alignSelf: 'stretch', marginBottom: spacing.xs },
-  storedBadge: {
-    backgroundColor: colors.surfaceElevated,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  storedBadgeText: { ...typography.label, color: colors.textSecondary, fontWeight: '600' },
   currentCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     padding: spacing.lg,
     alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+  },
+  currentCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    alignSelf: 'stretch',
+    minHeight: 24,
+  },
+  currentLabel: {
+    ...typography.label,
+    color: colors.textSecondary,
+  },
+  noPlaceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    minHeight: 44,
+  },
+  noPlaceValue: {
+    ...typography.body,
+    color: colors.textTertiary,
+  },
+  actionsColumn: {
     gap: spacing.sm,
   },
   currentPhoto: { width: 100, height: 100, borderRadius: radius.md, resizeMode: 'cover' },
