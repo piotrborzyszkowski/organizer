@@ -12,8 +12,12 @@ import {
 } from 'react-native';
 import { router, useLocalSearchParams, Stack, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as FileSystem from 'expo-file-system/legacy';
 import { useDataStore } from '../../src/stores/useDataStore';
-import { togglePlaceFavorite } from '../../src/repositories/places';
+import { PhotoCard } from '../../src/ui/PhotoCard';
+import { PhotoActionSheet } from '../../src/ui/PhotoActionSheet';
+import { usePhotoMutation } from '../../src/ui/usePhotoMutation';
+import { updatePlace } from '../../src/repositories/places';
 import {
   take,
   takeMany,
@@ -39,7 +43,7 @@ import { PutItemHereSheet } from '../../src/ui/PutItemHereSheet';
 import { setPendingToast, consumePendingToast } from '../../src/stores/pendingToast';
 import { colors, spacing, radius, typography } from '../../src/theme/tokens';
 import { formatRelativeTime } from '../../src/utils/time';
-import { formatPlaceLabel } from '../../src/utils/placeLabel';
+import { formatPlaceLabel, formatPlaceHierarchy } from '../../src/utils/placeLabel';
 import type { Item } from '../../src/repositories/items';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -107,6 +111,26 @@ export default function PlaceDetailScreen() {
   const [toastVisible, setToastVisible] = useState(false);
   const [deleteFlowPlaceId, setDeleteFlowPlaceId] = useState<string | null>(null);
   const [sheetVisible, setSheetVisible] = useState(false);
+  const [photoSheetVisible, setPhotoSheetVisible] = useState(false);
+
+  const photoMutation = usePhotoMutation({
+    entityKind: 'places',
+    onPhotoChanged: async (newUri) => {
+      if (!place) return;
+      const oldUri = place.photoUri;
+      await updatePlace(place.id, {
+        name: place.name,
+        room: place.room,
+        notes: place.notes,
+        photoUri: newUri ?? undefined,
+        parentPlaceId: place.parentPlaceId,
+      });
+      await refresh();
+      if (oldUri && oldUri !== newUri) {
+        FileSystem.deleteAsync(oldUri, { idempotent: true }).catch(() => {});
+      }
+    },
+  });
 
   // Undo handler — stores the async rollback logic; updated before each toast show
   const undoActionRef = useRef<(() => Promise<void>) | null>(null);
@@ -122,12 +146,6 @@ export default function PlaceDetailScreen() {
       }
     }, [placeId]), // eslint-disable-line react-hooks/exhaustive-deps
   );
-
-  async function handleToggleFavorite() {
-    if (!place) return;
-    await togglePlaceFavorite(place.id, !place.isFavorite);
-    await refresh();
-  }
 
   const selectionMode = selectedIds.size > 0;
 
@@ -240,6 +258,7 @@ export default function PlaceDetailScreen() {
   }
 
   const placeLabel = formatPlaceLabel(place, placesById);
+  const placeHierarchy = formatPlaceHierarchy(place, placesById);
 
   return (
     <>
@@ -248,13 +267,6 @@ export default function PlaceDetailScreen() {
           title: place.name,
           headerRight: () => (
             <View style={styles.headerRight}>
-              <TouchableOpacity onPress={handleToggleFavorite} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <Ionicons
-                  name={place.isFavorite ? 'star' : 'star-outline'}
-                  size={22}
-                  color={place.isFavorite ? colors.accent : colors.textSecondary}
-                />
-              </TouchableOpacity>
               <IconButton
                 name="pencil-outline"
                 onPress={() => router.push({ pathname: '/edit-place', params: { id: place.id } })}
@@ -283,19 +295,20 @@ export default function PlaceDetailScreen() {
 
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
         {/* Place photo */}
-        <View style={styles.photoSection}>
-          {place.photoUri ? (
-            <Image source={{ uri: place.photoUri }} style={styles.photo} />
-          ) : (
-            <NoPhotoPlaceholder size={120} />
-          )}
-        </View>
+        <PhotoCard
+          photoUri={place.photoUri}
+          busy={photoMutation.busy}
+          onEditPress={() => setPhotoSheetVisible(true)}
+          photoSize={200}
+        />
 
         {/* Place meta */}
         <View style={styles.metaCard}>
           <Text style={styles.placeName}>{place.name}</Text>
-          {place.parentPlaceId ? (
-            <Text style={styles.placeBreadcrumb}>{placeLabel}</Text>
+          {placeHierarchy.secondary ? (
+            <Text style={styles.placeBreadcrumb} numberOfLines={2}>
+              {placeHierarchy.secondary}
+            </Text>
           ) : place.room ? (
             <Text style={styles.placeRoom}>{place.room}</Text>
           ) : null}
@@ -525,6 +538,15 @@ export default function PlaceDetailScreen() {
         placeId={placeId}
         placeName={placeLabel}
         onDismiss={() => setSheetVisible(false)}
+      />
+
+      <PhotoActionSheet
+        visible={photoSheetVisible}
+        hasPhoto={!!place.photoUri}
+        onTakePhoto={photoMutation.takePhoto}
+        onChooseFromDevice={photoMutation.chooseFromDevice}
+        onRemovePhoto={photoMutation.removePhoto}
+        onDismiss={() => setPhotoSheetVisible(false)}
       />
 
       <DeletePlaceFlow

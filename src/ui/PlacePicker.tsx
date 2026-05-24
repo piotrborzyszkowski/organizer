@@ -6,17 +6,21 @@ import {
   TouchableOpacity,
   StyleSheet,
   Modal,
-  Pressable,
   TextInput,
   Image,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 import { NoPhotoPlaceholder } from './NoPhotoPlaceholder';
 import { markPlaceUsed } from '../repositories/places';
 import type { Place } from '../repositories/places';
+import { normalizeText } from '../search/normalize';
 import { colors, spacing, radius, typography } from '../theme/tokens';
 import { filterPlaces, PLACE_SEARCH_RESULT_CAP } from '../lib/placeSearch';
-import { formatFullPlacePath } from '../utils/placeLabel';
+import { PlaceHierarchyLabel } from './PlaceHierarchyLabel';
 
 export type PlacePickerMode = 'tap-to-confirm' | 'confirm-via-footer';
 
@@ -32,14 +36,22 @@ interface PlacePickerProps {
   mode?: PlacePickerMode;
   /** Footer button label when mode is confirm-via-footer. */
   footerLabel?: string;
-  /** When provided, renders a "+ New place" row under the search bar; called with current trimmed query. */
-  onCreateNew?: (defaultName?: string) => void;
+  /** When true, the inline "Create place {query}" row is shown if no exact normalized match exists. */
+  allowCreate?: boolean;
+  /** Parent place context to forward to the create flow when allowCreate is true. */
+  createParentContext?: { id: string; name: string };
   /** Default false. When true, search input auto-focuses on mount. */
   autoFocusSearch?: boolean;
   /** Optionally highlight an already-selected place id (used in confirm-via-footer flows). */
   initialSelectedId?: string;
 }
 
+/**
+ * Top-anchored search/select for places. Search field sits directly below the
+ * header in the safe area; results scroll beneath it; keyboard never covers
+ * the input. When `allowCreate` is set and the typed query has no exact
+ * normalized match, a "Create place {query}" row is pinned above results.
+ */
 export function PlacePicker({
   places,
   onSelect,
@@ -48,7 +60,8 @@ export function PlacePicker({
   excludePlaceIds,
   mode = 'tap-to-confirm',
   footerLabel,
-  onCreateNew,
+  allowCreate = false,
+  createParentContext,
   autoFocusSearch = false,
   initialSelectedId,
 }: PlacePickerProps) {
@@ -64,6 +77,14 @@ export function PlacePicker({
 
   const useFooter = mode === 'confirm-via-footer';
   const trimmedQuery = query.trim();
+
+  const hasExactMatch = useMemo(() => {
+    if (!trimmedQuery) return false;
+    const n = normalizeText(trimmedQuery);
+    return places.some((p) => normalizeText(p.name) === n);
+  }, [trimmedQuery, places]);
+
+  const showCreateRow = allowCreate && trimmedQuery.length > 0 && !hasExactMatch;
 
   function commit(place: Place) {
     markPlaceUsed(place.id).catch(() => {});
@@ -85,6 +106,19 @@ export function PlacePicker({
     commit(place);
   }
 
+  function handleCreatePress() {
+    const params: Record<string, string> = {
+      defaultName: trimmedQuery,
+      signalCreate: '1',
+    };
+    if (createParentContext) {
+      params.parentId = createParentContext.id;
+      params.parentName = createParentContext.name;
+    }
+    onDismiss();
+    router.push({ pathname: '/new-place', params });
+  }
+
   function renderRow(place: Place) {
     const isSelected = pendingSelectedId === place.id;
     return (
@@ -99,9 +133,7 @@ export function PlacePicker({
         ) : (
           <NoPhotoPlaceholder size={40} />
         )}
-        <Text style={styles.rowName} numberOfLines={1}>
-          {formatFullPlacePath(place, placesById, { maxChars: 60 })}
-        </Text>
+        <PlaceHierarchyLabel place={place} placesById={placesById} />
         {isSelected ? (
           <Ionicons name="checkmark" size={18} color={colors.accent} />
         ) : null}
@@ -110,116 +142,123 @@ export function PlacePicker({
   }
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onDismiss}>
-      <Pressable style={styles.overlay} onPress={onDismiss} />
-      <View style={styles.sheet}>
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>
-          <TouchableOpacity onPress={onDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Ionicons name="close" size={20} color={colors.textSecondary} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Search */}
-        <View style={styles.searchWrap}>
-          <View style={styles.searchInputRow}>
-            <Ionicons name="search" size={16} color={colors.textTertiary} style={styles.searchIcon} />
-            <TextInput
-              accessibilityLabel="Search locations"
-              placeholder="Search places"
-              placeholderTextColor={colors.textTertiary}
-              style={styles.searchInput}
-              value={query}
-              onChangeText={setQuery}
-              autoFocus={autoFocusSearch}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-            />
-            {query.length > 0 ? (
-              <TouchableOpacity
-                onPress={() => setQuery('')}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityLabel="Clear search"
-              >
-                <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
-              </TouchableOpacity>
-            ) : null}
-          </View>
-        </View>
-
-        {/* + New place */}
-        {onCreateNew ? (
-          <TouchableOpacity
-            style={styles.newPlaceRow}
-            onPress={() => onCreateNew(trimmedQuery || undefined)}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="add" size={18} color={colors.accent} />
-            <Text style={styles.newPlaceText}>
-              {trimmedQuery ? `+ New place "${trimmedQuery}"` : '+ New place'}
-            </Text>
-          </TouchableOpacity>
-        ) : null}
-
-        {/* List */}
-        <FlatList
-          data={filtered.rows}
-          keyExtractor={(p) => p.id}
-          keyboardShouldPersistTaps="handled"
-          renderItem={({ item }) => renderRow(item)}
-          ListFooterComponent={
-            filtered.truncated ? (
-              <Text style={styles.truncatedText}>
-                Showing first {PLACE_SEARCH_RESULT_CAP} — refine your search
-              </Text>
-            ) : null
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyTitle}>
-                {trimmedQuery ? 'No places match this search' : 'No places yet'}
-              </Text>
-              {trimmedQuery ? null : (
-                <Text style={styles.emptyHelper}>Create a place to get started.</Text>
-              )}
-            </View>
-          }
-          contentContainerStyle={styles.listContent}
-        />
-
-        {useFooter ? (
-          <View style={styles.footer}>
+    <Modal visible animationType="slide" onRequestClose={onDismiss} presentationStyle="fullScreen">
+      <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          {/* Header */}
+          <View style={styles.header}>
+            <Text style={styles.headerTitle} numberOfLines={1}>{title}</Text>
             <TouchableOpacity
-              style={[styles.footerBtn, !pendingSelectedId && styles.footerBtnDisabled]}
-              onPress={handleFooterPress}
-              disabled={!pendingSelectedId}
-              activeOpacity={0.85}
+              onPress={onDismiss}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Close"
             >
-              <Text style={styles.footerBtnLabel}>{footerLabel ?? 'Confirm'}</Text>
+              <Ionicons name="close" size={22} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
-        ) : null}
-      </View>
+
+          {/* Sticky search field */}
+          <View style={styles.searchWrap}>
+            <View style={styles.searchInputRow}>
+              <Ionicons name="search" size={16} color={colors.textTertiary} style={styles.searchIcon} />
+              <TextInput
+                accessibilityLabel="Search places"
+                placeholder="Search places"
+                placeholderTextColor={colors.textTertiary}
+                style={styles.searchInput}
+                value={query}
+                onChangeText={setQuery}
+                autoFocus={autoFocusSearch}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+              />
+              {query.length > 0 ? (
+                <TouchableOpacity
+                  onPress={() => setQuery('')}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel="Clear search"
+                >
+                  <Ionicons name="close-circle" size={18} color={colors.textTertiary} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          </View>
+
+          {/* Results list (scrolls beneath sticky search field) */}
+          <FlatList
+            style={styles.flex}
+            data={filtered.rows}
+            keyExtractor={(p) => p.id}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            renderItem={({ item }) => renderRow(item)}
+            ListHeaderComponent={
+              showCreateRow ? (
+                <TouchableOpacity
+                  style={styles.createRow}
+                  onPress={handleCreatePress}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Create place ${trimmedQuery}`}
+                >
+                  <Ionicons name="add" size={18} color={colors.accent} />
+                  <Text style={styles.createText}>
+                    Create place &ldquo;{trimmedQuery}&rdquo;
+                  </Text>
+                </TouchableOpacity>
+              ) : null
+            }
+            ListFooterComponent={
+              filtered.truncated ? (
+                <Text style={styles.truncatedText}>
+                  Showing first {PLACE_SEARCH_RESULT_CAP} — refine your search
+                </Text>
+              ) : null
+            }
+            ListEmptyComponent={
+              showCreateRow ? null : (
+                <View style={styles.emptyState}>
+                  <Text style={styles.emptyTitle}>
+                    {trimmedQuery ? 'No matches found' : 'No places yet'}
+                  </Text>
+                  {trimmedQuery ? null : (
+                    <Text style={styles.emptyHelper}>Create a place to get started.</Text>
+                  )}
+                </View>
+              )
+            }
+            contentContainerStyle={styles.listContent}
+          />
+
+          {useFooter ? (
+            <View style={styles.footer}>
+              <TouchableOpacity
+                style={[styles.footerBtn, !pendingSelectedId && styles.footerBtnDisabled]}
+                onPress={handleFooterPress}
+                disabled={!pendingSelectedId}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.footerBtnLabel}>{footerLabel ?? 'Confirm'}</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+        </KeyboardAvoidingView>
+      </SafeAreaView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
+  screen: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-  },
-  sheet: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
     backgroundColor: colors.background,
-    borderTopLeftRadius: radius.lg,
-    borderTopRightRadius: radius.lg,
-    maxHeight: '85%',
+  },
+  flex: {
+    flex: 1,
   },
   header: {
     flexDirection: 'row',
@@ -237,6 +276,7 @@ const styles = StyleSheet.create({
   searchWrap: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.xs,
+    backgroundColor: colors.background,
   },
   searchInputRow: {
     flexDirection: 'row',
@@ -256,17 +296,20 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     paddingVertical: spacing.sm,
   },
-  newPlaceRow: {
+  createRow: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm + 2,
+    minHeight: 52,
     gap: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
-  newPlaceText: {
+  createText: {
     ...typography.body,
     color: colors.accent,
     fontWeight: '600',
+    flex: 1,
   },
   row: {
     flexDirection: 'row',
@@ -276,6 +319,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
+    minHeight: 56,
   },
   rowSelected: {
     backgroundColor: colors.accentLight,
@@ -285,11 +329,6 @@ const styles = StyleSheet.create({
     height: 40,
     borderRadius: radius.sm,
     resizeMode: 'cover',
-  },
-  rowName: {
-    ...typography.body,
-    color: colors.textPrimary,
-    flex: 1,
   },
   emptyState: {
     paddingVertical: spacing.xl,

@@ -24,6 +24,7 @@ import {
   type Category,
 } from '../src/repositories/categories';
 import { useDataStore } from '../src/stores/useDataStore';
+import { usePendingNewPlace } from '../src/stores/usePendingNewPlace';
 import { setPendingToast } from '../src/stores/pendingToast';
 import { Button } from '../src/ui/Button';
 import { NoPhotoPlaceholder } from '../src/ui/NoPhotoPlaceholder';
@@ -76,6 +77,11 @@ export default function NewItemScreen() {
       clearPendingPhoto();
     }
   }, [pendingPhotoRequestId, pendingPhotoUri]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  usePendingNewPlace((place) => {
+    setSelectedPlace(place);
+    setPlacePicker(false);
+  });
 
   async function pickFromLibrary() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -276,6 +282,7 @@ export default function NewItemScreen() {
           }}
           onDismiss={() => setPlacePicker(false)}
           autoFocusSearch
+          allowCreate
         />
       ) : null}
     </FormShell>
