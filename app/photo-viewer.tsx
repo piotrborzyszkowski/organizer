@@ -8,7 +8,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, useRouter, useLocalSearchParams } from 'expo-router';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
@@ -17,16 +17,21 @@ import Animated, {
   withTiming,
   runOnJS,
 } from 'react-native-reanimated';
-import { colors, spacing, typography } from '../src/theme/tokens';
+import { colors, typography } from '../src/theme/tokens';
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 5;
 const SWIPE_DOWN_DISMISS_THRESHOLD = 120;
+const CLOSE_LEFT = 16;
+const CLOSE_TOP_GAP = 12;
+const CLOSE_SCRIM_SIZE = 32;
+const CLOSE_HIT_SIZE = 44;
 
 export default function PhotoViewerScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ uri?: string }>();
   const uri = Array.isArray(params.uri) ? params.uri[0] : params.uri;
+  const insets = useSafeAreaInsets();
 
   const [loading, setLoading] = useState(true);
   const [errored, setErrored] = useState(false);
@@ -142,17 +147,25 @@ export default function PhotoViewerScreen() {
             </View>
           )}
 
-          <SafeAreaView style={styles.topBar} edges={['top', 'left', 'right']}>
+          <View
+            pointerEvents="box-none"
+            style={[
+              styles.closeHitArea,
+              { top: insets.top + CLOSE_TOP_GAP - (CLOSE_HIT_SIZE - CLOSE_SCRIM_SIZE) / 2 },
+            ]}
+          >
             <TouchableOpacity
               onPress={dismiss}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               accessibilityRole="button"
-              accessibilityLabel="Close photo"
-              style={styles.closeButton}
+              accessibilityLabel="Close photo preview"
+              style={styles.closeHit}
+              activeOpacity={0.7}
             >
-              <Ionicons name="close" size={26} color={colors.white} />
+              <View style={styles.closeScrim}>
+                <Ionicons name="close" size={20} color="#FFFFFF" />
+              </View>
             </TouchableOpacity>
-          </SafeAreaView>
+          </View>
         </View>
       </GestureHandlerRootView>
     </>
@@ -180,17 +193,23 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  topBar: {
+  closeHitArea: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
+    left: CLOSE_LEFT - (CLOSE_HIT_SIZE - CLOSE_SCRIM_SIZE) / 2,
+    width: CLOSE_HIT_SIZE,
+    height: CLOSE_HIT_SIZE,
   },
-  closeButton: {
-    width: 44,
-    height: 44,
+  closeHit: {
+    width: CLOSE_HIT_SIZE,
+    height: CLOSE_HIT_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeScrim: {
+    width: CLOSE_SCRIM_SIZE,
+    height: CLOSE_SCRIM_SIZE,
+    borderRadius: CLOSE_SCRIM_SIZE / 2,
+    backgroundColor: 'rgba(0,0,0,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -198,7 +217,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: spacing.lg,
+    padding: 24,
   },
   errorText: {
     ...typography.body,
