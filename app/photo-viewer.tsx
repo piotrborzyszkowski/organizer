@@ -26,6 +26,11 @@ const CLOSE_LEFT = 16;
 const CLOSE_TOP_GAP = 12;
 const CLOSE_SCRIM_SIZE = 32;
 const CLOSE_HIT_SIZE = 44;
+// Defensive floor: if SafeAreaProvider hasn't resolved insets yet (e.g.
+// initialWindowMetrics is null in headless / test environments), keep the
+// close out of the iOS status-bar / sensor-housing region where the system
+// swallows taps. See docs/photo-preview-close-investigation.md.
+const MIN_SAFE_TOP = 44;
 
 export default function PhotoViewerScreen() {
   const router = useRouter();
@@ -159,7 +164,12 @@ export default function PhotoViewerScreen() {
           activeOpacity={0.7}
           style={[
             styles.closeHit,
-            { top: insets.top + CLOSE_TOP_GAP - (CLOSE_HIT_SIZE - CLOSE_SCRIM_SIZE) / 2 },
+            {
+              top:
+                Math.max(insets.top, MIN_SAFE_TOP) +
+                CLOSE_TOP_GAP -
+                (CLOSE_HIT_SIZE - CLOSE_SCRIM_SIZE) / 2,
+            },
           ]}
         >
           <View style={styles.closeScrim}>
