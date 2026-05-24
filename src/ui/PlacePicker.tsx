@@ -166,7 +166,7 @@ export function PlacePicker({
               <Ionicons name="search" size={16} color={colors.textTertiary} style={styles.searchIcon} />
               <TextInput
                 accessibilityLabel="Search places"
-                placeholder="Search places"
+                placeholder="Type a place name"
                 placeholderTextColor={colors.textTertiary}
                 style={styles.searchInput}
                 value={query}
@@ -223,11 +223,13 @@ export function PlacePicker({
               showCreateRow ? null : (
                 <View style={styles.emptyState}>
                   <Text style={styles.emptyTitle}>
-                    {trimmedQuery ? 'No matches found' : 'No places yet'}
+                    {trimmedQuery ? 'No places found.' : 'No places yet'}
                   </Text>
-                  {trimmedQuery ? null : (
-                    <Text style={styles.emptyHelper}>Create a place to get started.</Text>
-                  )}
+                  <Text style={styles.emptyHelper}>
+                    {trimmedQuery
+                      ? 'Create a new place or refine your search.'
+                      : 'Create a place to get started.'}
+                  </Text>
                 </View>
               )
             }

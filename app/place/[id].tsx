@@ -16,8 +16,9 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { useDataStore } from '../../src/stores/useDataStore';
 import { PhotoCard } from '../../src/ui/PhotoCard';
 import { PhotoActionSheet } from '../../src/ui/PhotoActionSheet';
+import { PlacePicker } from '../../src/ui/PlacePicker';
 import { usePhotoMutation } from '../../src/ui/usePhotoMutation';
-import { updatePlace } from '../../src/repositories/places';
+import { updatePlace, setPlaceParent } from '../../src/repositories/places';
 import {
   take,
   takeMany,
@@ -112,6 +113,7 @@ export default function PlaceDetailScreen() {
   const [deleteFlowPlaceId, setDeleteFlowPlaceId] = useState<string | null>(null);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [photoSheetVisible, setPhotoSheetVisible] = useState(false);
+  const [innerPlacePickerVisible, setInnerPlacePickerVisible] = useState(false);
 
   const photoMutation = usePhotoMutation({
     entityKind: 'places',
@@ -223,6 +225,32 @@ export default function PlaceDetailScreen() {
     }
   }
 
+  async function handleAddInnerPlaceExisting(selected: { id: string; name: string }) {
+    if (!place) return;
+    setInnerPlacePickerVisible(false);
+    try {
+      const result = await setPlaceParent(selected.id, place.id, placesById);
+      if (result === 'already-child') {
+        setToastMessage('This place is already inside this parent');
+        setToastVisible(true);
+        return;
+      }
+      if (result === 'cycle') {
+        setToastMessage("Couldn't add this place. Try again.");
+        setToastVisible(true);
+        return;
+      }
+      await refresh();
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setInnerOpen(true);
+      setToastMessage('Inner place added');
+      setToastVisible(true);
+    } catch {
+      setToastMessage("Couldn't add this place. Try again.");
+      setToastVisible(true);
+    }
+  }
+
   async function handleReturnFromHere(movement: Movement, itemName: string) {
     const result = await returnToRemembered(movement.itemId);
     if (result.resolvedPlaceId) {
@@ -325,13 +353,10 @@ export default function PlaceDetailScreen() {
           </View>
           <TouchableOpacity
             style={styles.secondaryAction}
-            onPress={() =>
-              router.push({
-                pathname: '/new-place',
-                params: { parentId: place.id, parentName: place.name },
-              })
-            }
+            onPress={() => setInnerPlacePickerVisible(true)}
             activeOpacity={0.7}
+            accessibilityLabel="Add inner place"
+            accessibilityRole="button"
           >
             <Text style={styles.secondaryActionText}>Add inner place</Text>
           </TouchableOpacity>
@@ -496,14 +521,7 @@ export default function PlaceDetailScreen() {
               {innerPlaces.length === 0 ? (
                 <View style={styles.innerEmpty}>
                   <Text style={styles.innerEmptyText}>No inner places yet</Text>
-                  <TouchableOpacity
-                    onPress={() =>
-                      router.push({
-                        pathname: '/new-place',
-                        params: { parentId: place.id, parentName: place.name },
-                      })
-                    }
-                  >
+                  <TouchableOpacity onPress={() => setInnerPlacePickerVisible(true)}>
                     <Text style={styles.innerEmptyAction}>+ Add inner place</Text>
                   </TouchableOpacity>
                 </View>
@@ -562,6 +580,21 @@ export default function PlaceDetailScreen() {
           router.back();
         }}
       />
+
+      {innerPlacePickerVisible ? (
+        <PlacePicker
+          places={places}
+          title="Add inner place"
+          excludePlaceIds={
+            new Set<string>([place.id, ...innerPlaces.map((p) => p.id)])
+          }
+          onSelect={handleAddInnerPlaceExisting}
+          onDismiss={() => setInnerPlacePickerVisible(false)}
+          allowCreate
+          createParentContext={{ id: place.id, name: place.name }}
+          autoFocusSearch
+        />
+      ) : null}
     </>
   );
 }

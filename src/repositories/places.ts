@@ -131,6 +131,39 @@ export async function getPlaceById(id: string): Promise<Place | null> {
   return row ? rowToPlace(row) : null;
 }
 
+export type SetPlaceParentResult = 'ok' | 'already-child' | 'cycle';
+
+/**
+ * Sets a place's parent. Returns 'already-child' if the parent is already set,
+ * 'cycle' if the assignment would create a loop (parent is the place itself or a descendant).
+ */
+export async function setPlaceParent(
+  placeId: string,
+  newParentId: string,
+  placesById: Map<string, Place>,
+): Promise<SetPlaceParentResult> {
+  if (placeId === newParentId) return 'cycle';
+  const place = placesById.get(placeId);
+  if (place && place.parentPlaceId === newParentId) return 'already-child';
+
+  // Walk up from newParentId: if we ever hit placeId, it's a cycle.
+  let cursor: Place | undefined = placesById.get(newParentId);
+  const seen = new Set<string>();
+  while (cursor) {
+    if (cursor.id === placeId) return 'cycle';
+    if (seen.has(cursor.id)) break;
+    seen.add(cursor.id);
+    cursor = cursor.parentPlaceId ? placesById.get(cursor.parentPlaceId) : undefined;
+  }
+
+  const db = await getDb();
+  await db.runAsync(
+    'UPDATE places SET parent_place_id = ?, updated_at = ? WHERE id = ?',
+    [newParentId, Date.now(), placeId],
+  );
+  return 'ok';
+}
+
 /** Returns the ancestor chain from root down to (but not including) placeId. */
 export function getAncestors(placeId: string, placesById: Map<string, Place>): Place[] {
   const ancestors: Place[] = [];

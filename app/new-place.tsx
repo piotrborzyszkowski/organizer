@@ -16,7 +16,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
 import { setPendingNewPlace } from '../src/stores/pendingPlace';
-import { createPlace } from '../src/repositories/places';
+import { createPlace, setPlaceParent } from '../src/repositories/places';
 import { useDataStore } from '../src/stores/useDataStore';
 import { useAddFlow } from '../src/stores/useAddFlow';
 import { setPendingToast } from '../src/stores/pendingToast';
@@ -84,7 +84,7 @@ export default function NewPlaceScreen() {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') return;
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ['images'],
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.7,
@@ -96,8 +96,27 @@ export default function NewPlaceScreen() {
     router.push({ pathname: '/camera', params: { requestId: cameraRequestId } });
   }
 
-  function handleUseExisting() {
+  async function handleUseExisting() {
     if (!selectedExistingPlace) return;
+    // Inner-place flow: attach the selected existing place as a child of the locked parent.
+    if (lockedParentId) {
+      try {
+        const placesById = new Map(places.map((p) => [p.id, p]));
+        const result = await setPlaceParent(selectedExistingPlace.id, lockedParentId, placesById);
+        if (result === 'already-child') {
+          setPendingToast('This place is already inside this parent');
+        } else if (result === 'cycle') {
+          setPendingToast("Couldn't add this place. Try again.");
+        } else {
+          setPendingToast('Inner place added');
+        }
+        await refresh();
+      } catch {
+        setPendingToast("Couldn't add this place. Try again.");
+      }
+      router.back();
+      return;
+    }
     if (addFlow.intent?.origin === 'home-items' || addFlow.intent?.origin === 'place-detail-save-item' || addFlow.intent?.origin === 'item-detail') {
       addFlow.setSelectedPlace({ id: selectedExistingPlace.id, name: selectedExistingPlace.name });
     }

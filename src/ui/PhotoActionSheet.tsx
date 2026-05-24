@@ -42,7 +42,7 @@ export function PhotoActionSheet({
           <View style={styles.divider} />
           <SheetButton
             icon="image-outline"
-            label="Choose from device"
+            label="Choose from library"
             onPress={() => { onDismiss(); onChooseFromDevice(); }}
           />
           {hasPhoto && onRemovePhoto ? (
