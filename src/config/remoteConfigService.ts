@@ -29,8 +29,7 @@ const FETCH_TIMEOUT_MS = 5000;
  */
 export const REMOTE_CONFIG_URL: string =
   (Constants.expoConfig?.extra as { remoteConfig?: { url?: string } } | undefined)?.remoteConfig
-    ?.url ??
-  'https://where-i-left-it-config.s3.amazonaws.com/organizer/remote-config.json';
+    ?.url ?? 'https://assets.nobssoftware.eu/organizer/remote-config.json';
 
 /** Where a resolved config value came from, for diagnostics and UI/debug use. */
 export type RemoteConfigSource = 'default' | 'cache' | 'remote';

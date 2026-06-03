@@ -13,6 +13,8 @@ It is intentionally simple so it can later be replaced by Split if needed.
 | App-facing store/hook             | `src/stores/useRemoteConfig.ts`      |
 | Bootstrap (non-blocking)          | `app/_layout.tsx` → `init()`         |
 | Hosted artifact (upload to S3)    | `config/remote-config.json`          |
+| Publish script                    | `scripts/upload-remote-config.mjs` (`npm run config:upload`) |
+| Hosting infrastructure (IaC)      | `infra/terraform/`                   |
 
 Screens/components must read config through `useRemoteConfig` /
 `useRemoteFlag`, never by fetching the URL directly.
@@ -30,10 +32,13 @@ fetch/parse/cache failure degrades safely to the previous layer.
 
 ## Hosted file
 
-Served from a fixed HTTPS URL backed by S3 (CloudFront optional), treated as
-public and read-only by the app. The URL is configured in
-`app.json` → `extra.remoteConfig.url` (with an explicit fallback in
-`remoteConfigService.ts`).
+Served from `https://assets.nobssoftware.eu/organizer/remote-config.json` — a
+private S3 bucket fronted by CloudFront (HTTPS, OAC), treated as public and
+read-only by the app. The URL is configured in `app.json` →
+`extra.remoteConfig.url` (with an explicit fallback in `remoteConfigService.ts`).
+
+The hosting is provisioned with Terraform in [`infra/terraform/`](../infra/terraform/README.md)
+(S3 + CloudFront + ACM + Route 53 in the existing `nobssoftware.eu` zone).
 
 Shape (kept aligned with the app-side schema):
 
@@ -55,8 +60,22 @@ Shape (kept aligned with the app-side schema):
 ### Updating
 
 1. Edit `config/remote-config.json` (the source of truth in the repo).
-2. Upload it to the configured S3 path.
+2. Publish it: `npm run config:upload` (validates → uploads → invalidates the
+   CloudFront cache). Use `-- --dry-run` to preview. The script auto-detects the
+   bucket and distribution from Terraform outputs, or reads `ASSETS_BUCKET` /
+   `CLOUDFRONT_DISTRIBUTION_ID` from the environment.
 3. Clients pick it up on next app start (background refresh).
+
+### Provisioning (one-time)
+
+```bash
+cd infra/terraform
+terraform init
+terraform apply
+```
+
+See [`infra/terraform/README.md`](../infra/terraform/README.md) for details and
+prerequisites.
 
 > Treat this file as **non-secret**. Never put secrets in it, and do not use it
 > as the only gate for sensitive backend functionality.

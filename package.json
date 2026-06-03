@@ -10,7 +10,8 @@
     "test": "jest --watchAll=false",
     "lint": "eslint . --ext .ts,.tsx --max-warnings 0",
     "typecheck": "tsc --noEmit",
-    "gen:logo": "node scripts/generate-logo-assets.mjs"
+    "gen:logo": "node scripts/generate-logo-assets.mjs",
+    "config:upload": "node scripts/upload-remote-config.mjs"
   },
   "dependencies": {
     "@babel/runtime": "^7.24.0",

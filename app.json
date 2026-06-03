@@ -50,7 +50,7 @@
     "scheme": "where-i-left-it",
     "extra": {
       "remoteConfig": {
-        "url": "https://where-i-left-it-config.s3.amazonaws.com/organizer/remote-config.json"
+        "url": "https://assets.nobssoftware.eu/organizer/remote-config.json"
       },
       "router": {
         "origin": false
