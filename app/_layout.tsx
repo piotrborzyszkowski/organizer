@@ -8,12 +8,14 @@ import { initFts } from '../src/db/fts';
 import { useDataStore } from '../src/stores/useDataStore';
 import { useViewModePrefs } from '../src/stores/useViewModePrefs';
 import { useFirstRun } from '../src/stores/useFirstRun';
+import { useRemoteConfig } from '../src/stores/useRemoteConfig';
 import { colors } from '../src/theme/tokens';
 
 export default function RootLayout() {
   const refresh = useDataStore((state) => state.refresh);
   const hydrateViewMode = useViewModePrefs((s) => s.hydrate);
   const hydrateFirstRun = useFirstRun((s) => s.hydrate);
+  const initRemoteConfig = useRemoteConfig((s) => s.init);
 
   useEffect(() => {
     getDb()
@@ -21,7 +23,9 @@ export default function RootLayout() {
       .then(() => refresh());
     hydrateViewMode();
     hydrateFirstRun();
-  }, [refresh, hydrateViewMode, hydrateFirstRun]);
+    // Non-blocking: applies cached values then refreshes in the background.
+    initRemoteConfig();
+  }, [refresh, hydrateViewMode, hydrateFirstRun, initRemoteConfig]);
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
