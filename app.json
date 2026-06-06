@@ -49,6 +49,9 @@
     ],
     "scheme": "where-i-left-it",
     "extra": {
+      "remoteConfig": {
+        "url": "https://assets.nobssoftware.eu/organizer/remote-config.json"
+      },
       "router": {
         "origin": false
       },
