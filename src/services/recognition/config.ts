@@ -14,7 +14,7 @@ export const RECOGNITION_BASE_URL: string =
   (Constants.expoConfig?.extra as RecognitionExtra | undefined)?.recognition?.baseUrl ??
   'https://api.nobssoftware.eu';
 
-export const RECOGNITION_ENDPOINT = '/v1/recognition/recognize';
+export const RECOGNITION_ENDPOINT = '/organizer/v1/recognition/recognize';
 
 /**
  * Static app key baked into the binary at build time from an EAS build env var

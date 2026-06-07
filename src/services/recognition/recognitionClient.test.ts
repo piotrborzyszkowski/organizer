@@ -63,7 +63,7 @@ describe('recognize', () => {
     fetchMock.mockResolvedValue(jsonResponse(200, recognizedBody));
     await recognize('file://photo.jpg');
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe('https://api.nobssoftware.eu/v1/recognition/recognize');
+    expect(url).toBe('https://api.nobssoftware.eu/organizer/v1/recognition/recognize');
     expect(init.method).toBe('POST');
     expect(init.headers['Content-Type']).toBe('application/json');
     expect(init.headers['X-Device-Id']).toBe('device-123');

@@ -41,8 +41,8 @@ flag on → [capture] take/pick photo → [recognizing] POST /v1/recognition/rec
 
 ## API contract
 
-`POST https://api.nobssoftware.eu/v1/recognition/recognize` (base URL overridable
-via `app.json` → `extra.recognition.baseUrl`).
+`POST https://api.nobssoftware.eu/organizer/v1/recognition/recognize` (base URL
+overridable via `app.json` → `extra.recognition.baseUrl`).
 
 Headers:
 
