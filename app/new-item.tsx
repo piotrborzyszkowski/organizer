@@ -7,11 +7,14 @@ import {
   TouchableOpacity,
   Image,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { router, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
+import { useRemoteFlag } from '../src/stores/useRemoteConfig';
+import { recognize, type RecognitionOutcome } from '../src/services/recognition';
 import { createItem } from '../src/repositories/items';
 import { createPlacement } from '../src/repositories/placements';
 import { updatePlaceTimestamp } from '../src/repositories/places';
@@ -41,6 +44,14 @@ export default function NewItemScreen() {
 
   const { places, categories, refresh } = useDataStore();
 
+  // When this flag is on, the add flow starts at photo capture and runs
+  // recognition before revealing the form. Read once at mount so a late
+  // remote-config refresh doesn't yank the user mid-flow.
+  const startFromCameraFlag = useRemoteFlag('ItemAddingStartFromCamera');
+  const [phase, setPhase] = useState<'capture' | 'recognizing' | 'form'>(
+    startFromCameraFlag ? 'capture' : 'form',
+  );
+
   const cameraRequestId = useRef(`camera-${Date.now()}-${Math.random().toString(36).slice(2)}`).current;
   const pendingPhotoRequestId = usePendingPhoto((s) => s.requestId);
   const pendingPhotoUri = usePendingPhoto((s) => s.uri);
@@ -55,6 +66,12 @@ export default function NewItemScreen() {
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [placePicker, setPlacePicker] = useState(false);
+
+  // Recognition state. `recognizedTags` are persisted as backend metadata only.
+  const [recognizedTags, setRecognizedTags] = useState<string[]>([]);
+  const [rateLimited, setRateLimited] = useState(false);
+  const recognizingRef = useRef(false);
+  const recognizeAbortRef = useRef<AbortController | null>(null);
 
   const recentCategories = useMemo(
     () => [...categories].sort((a, b) => b.lastUsedAt - a.lastUsedAt).slice(0, 5),
@@ -73,10 +90,68 @@ export default function NewItemScreen() {
 
   useEffect(() => {
     if (pendingPhotoRequestId === cameraRequestId && pendingPhotoUri) {
-      setPhotoUri(pendingPhotoUri);
+      handlePhotoAcquired(pendingPhotoUri);
       clearPendingPhoto();
     }
   }, [pendingPhotoRequestId, pendingPhotoUri]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Stop any in-flight recognition if the screen unmounts.
+  useEffect(() => () => recognizeAbortRef.current?.abort(), []);
+
+  function applyRecognition(outcome: RecognitionOutcome) {
+    if (outcome.kind === 'recognized') {
+      // Only fill fields the user hasn't already provided (e.g. a search term
+      // carried in via defaultName); never clobber manual input.
+      const suggestedName = outcome.suggestedName;
+      if (suggestedName) {
+        setName((prev: string) => (prev.trim() ? prev : suggestedName));
+      }
+      const category = outcome.category;
+      if (category) {
+        setCategoryInput((prev: string) => (prev.trim() ? prev : category));
+      }
+      setRecognizedTags(outcome.tags);
+    } else if (outcome.kind === 'rate_limited') {
+      // Product requirement: show a brief "slow down" note, do not auto-retry.
+      setRateLimited(true);
+    }
+    // unrecognized / failed / timeout: nothing to prefill — the manual form
+    // simply opens so the user can continue.
+  }
+
+  async function runRecognition(uri: string) {
+    if (recognizingRef.current) return; // guard against duplicate rapid-fire calls
+    recognizingRef.current = true;
+    setRateLimited(false);
+    setPhase('recognizing');
+    const controller = new AbortController();
+    recognizeAbortRef.current = controller;
+    try {
+      const outcome = await recognize(uri, { signal: controller.signal });
+      applyRecognition(outcome);
+    } finally {
+      recognizeAbortRef.current = null;
+      recognizingRef.current = false;
+      setPhase('form');
+    }
+  }
+
+  // Routes a freshly captured/picked photo. During the capture phase this kicks
+  // off recognition; once in the form, changing the photo must NOT re-recognize.
+  function handlePhotoAcquired(uri: string) {
+    setPhotoUri(uri);
+    if (phase === 'capture') {
+      runRecognition(uri);
+    }
+  }
+
+  function skipRecognition() {
+    recognizeAbortRef.current?.abort();
+  }
+
+  function startManualEntry() {
+    setPhase('form');
+  }
 
   usePendingNewPlace((place) => {
     setSelectedPlace(place);
@@ -92,7 +167,7 @@ export default function NewItemScreen() {
       aspect: [1, 1],
       quality: 0.7,
     });
-    if (!result.canceled && result.assets[0]) setPhotoUri(result.assets[0].uri);
+    if (!result.canceled && result.assets[0]) handlePhotoAcquired(result.assets[0].uri);
   }
 
   function takePhoto() {
@@ -152,6 +227,7 @@ export default function NewItemScreen() {
         categoryId: finalCategoryId,
         categoryName: finalCategoryName,
         notes: notes.trim() || undefined,
+        tags: recognizedTags.length > 0 ? recognizedTags : undefined,
       });
 
       if (selectedPlace) {
@@ -169,8 +245,54 @@ export default function NewItemScreen() {
     }
   }
 
+  if (phase === 'capture') {
+    return (
+      <View style={styles.captureScreen}>
+        <View style={styles.captureContent}>
+          <NoPhotoPlaceholder size={120} />
+          <Text style={styles.captureTitle}>Add a photo</Text>
+          <Text style={styles.captureSubtitle}>
+            Snap or pick a photo and we&apos;ll try to identify the item for you.
+          </Text>
+          <View style={styles.captureButtons}>
+            <Button label="Take photo" onPress={takePhoto} />
+            <Button label="Choose from library" onPress={pickFromLibrary} variant="secondary" />
+          </View>
+        </View>
+        <View style={styles.captureFooter}>
+          <Button label="Enter details manually" onPress={startManualEntry} variant="ghost" />
+          <Button label="Cancel" onPress={() => router.back()} variant="ghost" />
+        </View>
+      </View>
+    );
+  }
+
+  if (phase === 'recognizing') {
+    return (
+      <View style={styles.captureScreen}>
+        <View style={styles.captureContent}>
+          {photoUri ? <Image source={{ uri: photoUri }} style={styles.recognizingPhoto} /> : null}
+          <ActivityIndicator size="large" color={colors.accent} />
+          <Text style={styles.captureTitle}>Identifying…</Text>
+          <Text style={styles.captureSubtitle}>This only takes a moment.</Text>
+        </View>
+        <View style={styles.captureFooter}>
+          <Button label="Skip and enter manually" onPress={skipRecognition} variant="ghost" />
+        </View>
+      </View>
+    );
+  }
+
   return (
     <FormShell>
+      {rateLimited ? (
+        <View style={styles.notice}>
+          <Text style={styles.noticeText}>
+            Recognition is busy right now — please fill in the details manually.
+          </Text>
+        </View>
+      ) : null}
+
       {/* Photo */}
       <View style={styles.photoSection}>
         {photoUri ? (
@@ -290,6 +412,54 @@ export default function NewItemScreen() {
 }
 
 const styles = StyleSheet.create({
+  captureScreen: {
+    flex: 1,
+    backgroundColor: colors.background,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xl,
+    justifyContent: 'space-between',
+  },
+  captureContent: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.md,
+  },
+  captureTitle: {
+    ...typography.h3,
+    color: colors.textPrimary,
+    textAlign: 'center',
+  },
+  captureSubtitle: {
+    ...typography.body,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingHorizontal: spacing.lg,
+  },
+  captureButtons: {
+    alignSelf: 'stretch',
+    gap: spacing.sm,
+    marginTop: spacing.lg,
+  },
+  captureFooter: {
+    gap: spacing.xs,
+  },
+  recognizingPhoto: {
+    width: 140,
+    height: 140,
+    borderRadius: radius.md,
+    resizeMode: 'cover',
+    marginBottom: spacing.sm,
+  },
+  notice: {
+    backgroundColor: colors.accentLight,
+    borderRadius: radius.md,
+    padding: spacing.md,
+  },
+  noticeText: {
+    ...typography.bodySmall,
+    color: colors.textSecondary,
+  },
   photoSection: {
     alignItems: 'center',
   },

@@ -82,9 +82,9 @@ prerequisites.
 
 ## Supported keys
 
-| Key                         | Type    | Default | Notes                                    |
-| --------------------------- | ------- | ------- | ---------------------------------------- |
-| `ItemAddingStartFromCamera` | boolean | `false` | Scaffolding flag; no behavior wired yet. |
+| Key                         | Type    | Default | Notes                                                                 |
+| --------------------------- | ------- | ------- | --------------------------------------------------------------------- |
+| `ItemAddingStartFromCamera` | boolean | `false` | When on, item creation starts at photo capture + runs recognition. See [recognition.md](./recognition.md). |
 
 ## Adding a key
 

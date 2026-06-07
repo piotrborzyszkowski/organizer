@@ -10,11 +10,34 @@ export interface Item {
   categoryId?: string;
   category?: string;
   notes?: string;
+  /** Backend metadata (e.g. recognition tags). Not surfaced in the UI. */
+  tags?: string[];
   createdAt: number;
 }
 
 function generateId(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+/** Parse the JSON-encoded `tags` column into a string array, tolerating junk. */
+function parseTags(raw: unknown): string[] | undefined {
+  if (typeof raw !== 'string' || raw.length === 0) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      const tags = parsed.filter((t): t is string => typeof t === 'string');
+      return tags.length > 0 ? tags : undefined;
+    }
+  } catch {
+    // Malformed metadata — ignore rather than fail the read.
+  }
+  return undefined;
+}
+
+/** Serialize tags for storage, or null when there are none. */
+function serializeTags(tags?: string[]): string | null {
+  const cleaned = tags?.filter((t) => typeof t === 'string' && t.trim().length > 0);
+  return cleaned && cleaned.length > 0 ? JSON.stringify(cleaned) : null;
 }
 
 function rowToItem(row: Record<string, unknown>): Item {
@@ -26,6 +49,7 @@ function rowToItem(row: Record<string, unknown>): Item {
     categoryId: (row.category_id as string | null) ?? undefined,
     category: (row.category_name as string | null) ?? undefined,
     notes: (row.notes as string | null) ?? undefined,
+    tags: parseTags(row.tags),
     createdAt: row.created_at as number,
   };
 }
@@ -57,6 +81,8 @@ export async function createItem(data: {
   categoryId?: string;
   categoryName?: string;
   notes?: string;
+  /** Backend metadata (e.g. recognition tags). Not surfaced in the UI. */
+  tags?: string[];
 }): Promise<Item> {
   const db = await getDb();
   const normalized = normalizeText(data.name);
@@ -69,8 +95,9 @@ export async function createItem(data: {
 
   const id = generateId();
   const now = Date.now();
+  const tagsJson = serializeTags(data.tags);
   await db.runAsync(
-    'INSERT INTO items (id, name, normalized_name, photo_uri, category_id, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO items (id, name, normalized_name, photo_uri, category_id, notes, tags, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     [
       id,
       data.name.trim(),
@@ -78,6 +105,7 @@ export async function createItem(data: {
       data.photoUri ?? null,
       data.categoryId ?? null,
       data.notes?.trim() ?? null,
+      tagsJson,
       now,
     ],
   );
@@ -89,6 +117,7 @@ export async function createItem(data: {
     categoryId: data.categoryId,
     category: data.categoryName,
     notes: data.notes?.trim(),
+    tags: parseTags(tagsJson),
     createdAt: now,
   };
   await syncItemToFts(item);

@@ -52,6 +52,9 @@
       "remoteConfig": {
         "url": "https://assets.nobssoftware.eu/organizer/remote-config.json"
       },
+      "recognition": {
+        "baseUrl": "https://api.nobssoftware.eu"
+      },
       "router": {
         "origin": false
       },

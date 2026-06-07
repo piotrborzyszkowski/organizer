@@ -41,6 +41,9 @@ export const MIGRATION_STATEMENTS = [
   `ALTER TABLE places ADD COLUMN parent_place_id TEXT REFERENCES places(id)`,
   `ALTER TABLE places ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE places ADD COLUMN last_used_at INTEGER`,
+  // Backend metadata only (e.g. recognition tags). Stored as a JSON array of
+  // strings; not surfaced in the UI or the search index.
+  `ALTER TABLE items ADD COLUMN tags TEXT`,
 ];
 
 // Append-only movement log for the "in hand" / "taken" feature.
