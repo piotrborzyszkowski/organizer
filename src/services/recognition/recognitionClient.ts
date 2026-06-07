@@ -31,6 +31,9 @@ import { RecognitionOutcome } from './types';
 
 const DIAG_PREFIX = '[recognition]';
 
+/** Full endpoint URL, resolved once. Safe to log (contains no secrets). */
+const RECOGNITION_URL = `${RECOGNITION_BASE_URL}${RECOGNITION_ENDPOINT}`;
+
 function diag(message: string, detail?: unknown): void {
   // Lightweight diagnostics only. Never pass headers/body here — the app key
   // and image bytes must not reach logs.
@@ -148,8 +151,10 @@ async function attemptRecognize(
     else externalSignal.addEventListener('abort', onExternalAbort);
   }
 
+  const startedAt = Date.now();
   try {
-    const res = await fetch(`${RECOGNITION_BASE_URL}${RECOGNITION_ENDPOINT}`, {
+    diag('request → POST', { url: RECOGNITION_URL, budgetMs });
+    const res = await fetch(RECOGNITION_URL, {
       method: 'POST',
       signal: controller.signal,
       headers: {
@@ -159,13 +164,15 @@ async function attemptRecognize(
       },
       body,
     });
+    diag('response ←', { status: res.status, latencyMs: Date.now() - startedAt });
     return await mapResponse(res);
   } catch (err) {
+    const latencyMs = Date.now() - startedAt;
     if (controller.signal.aborted) {
-      diag('attempt aborted/timed out');
+      diag('attempt aborted/timed out', { latencyMs });
       return { kind: 'failed', reason: 'timeout' };
     }
-    diag('network error', err instanceof Error ? err.message : 'unknown');
+    diag('network error', { message: err instanceof Error ? err.message : 'unknown', latencyMs });
     return { kind: 'failed', reason: 'network' };
   } finally {
     clearTimeout(timer);
@@ -202,6 +209,15 @@ export async function recognize(
   const deviceId = await getDeviceId();
   const body = JSON.stringify({ image: base64 });
 
+  // Approximate raw image bytes from base64 length (~4/3 expansion). Useful for
+  // debugging 413s without logging the payload itself.
+  diag('starting recognition', {
+    url: RECOGNITION_URL,
+    deviceId,
+    appKeyConfigured: RECOGNITION_APP_KEY.length > 0,
+    approxImageBytes: Math.floor((base64.length * 3) / 4),
+  });
+
   for (let attempt = 0; ; attempt++) {
     if (opts.signal?.aborted) return { kind: 'failed', reason: 'timeout' };
     const remaining = deadline - Date.now();
@@ -218,6 +234,7 @@ export async function recognize(
         continue;
       }
     }
+    diag('outcome', { kind: outcome.kind });
     return outcome;
   }
 }
