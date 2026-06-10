@@ -23,6 +23,7 @@ import { CollectionViewToggle } from '../../src/ui/CollectionViewToggle';
 import { SegmentedControl } from '../../src/ui/SegmentedControl';
 import { Button } from '../../src/ui/Button';
 import { EmptyState } from '../../src/ui/EmptyState';
+import { illustrations } from '../../src/ui/illustrations';
 import { Toast } from '../../src/ui/Toast';
 import { FirstRunWelcome } from '../../src/ui/FirstRunWelcome';
 import { PlacePicker } from '../../src/ui/PlacePicker';
@@ -366,6 +367,7 @@ function InHandTab({ inHandItems, placesById, onReturn, onPlaceElsewhere }: InHa
 
   const emptyComponent = (
     <EmptyState
+      image={illustrations.emptyInHand}
       title="Nothing in hand right now"
       subtitle="Items you take from places will appear here."
     />
@@ -487,11 +489,13 @@ function ItemsTab({
 
   const emptyComponent = hasQuery ? (
     <EmptyState
+      image={illustrations.emptySearch}
       title={`Nothing found for "${debouncedQuery}"`}
       subtitle="Try different words or add a new item."
     />
   ) : (
     <EmptyState
+      image={illustrations.emptyItems}
       title="No items yet"
       subtitle={
         hasPlaces
@@ -587,6 +591,7 @@ function PlacesTab({ query, onQueryChange, places, itemsAtPlace, mode, onModeCha
 
   const emptyComponent = (
     <EmptyState
+      image={query.trim() ? illustrations.emptySearch : illustrations.emptyPlaces}
       title={query.trim() ? `No places matching "${query}"` : 'No places yet'}
       subtitle={
         query.trim()

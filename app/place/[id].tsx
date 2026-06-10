@@ -38,6 +38,7 @@ import { IconButton } from '../../src/ui/IconButton';
 import { NoPhotoPlaceholder } from '../../src/ui/NoPhotoPlaceholder';
 import { EntityCard } from '../../src/ui/EntityCard';
 import { EmptyState } from '../../src/ui/EmptyState';
+import { illustrations } from '../../src/ui/illustrations';
 import { Toast } from '../../src/ui/Toast';
 import { DeletePlaceFlow } from '../../src/ui/DeletePlaceFlow';
 import { PutItemHereSheet } from '../../src/ui/PutItemHereSheet';
@@ -423,6 +424,7 @@ export default function PlaceDetailScreen() {
 
           {itemsHere.length === 0 ? (
             <EmptyState
+              image={illustrations.emptyPlace}
               title=""
               subtitle="Add an item to this place and it will appear here."
             />
