@@ -3,6 +3,14 @@
     "name": "Where I Left It",
     "slug": "where-i-left-it",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/cdc150dc-b9d8-4bf0-bffe-f950b6dad4ff",
+      "fallbackToCacheTimeout": 0,
+      "checkAutomatically": "NEVER"
+    },
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
