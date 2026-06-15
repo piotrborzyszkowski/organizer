@@ -54,7 +54,13 @@ export default function CameraScreen() {
     if (!cameraRef.current || capturing) return;
     setCapturing(true);
     try {
-      const photo = await cameraRef.current.takePictureAsync({ quality: 0.9, skipProcessing: false });
+      // shutterSound: false suppresses the app-triggered capture sound. Visual
+      // feedback (shutter animation + the ActivityIndicator below) stays intact.
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.9,
+        skipProcessing: false,
+        shutterSound: false,
+      });
       if (!photo) throw new Error('No photo');
       const imgW = photo.width;
       const imgH = photo.height;
