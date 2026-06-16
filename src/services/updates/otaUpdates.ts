@@ -24,7 +24,7 @@ const DIAG_PREFIX = '[ota]';
  * is intentionally left unbounded so updates still complete on slow networks —
  * it runs off the startup path and never blocks the UI.
  */
-export const CHECK_TIMEOUT_MS = 10_000;
+const CHECK_TIMEOUT_MS = 10_000;
 
 function diag(message: string, detail?: unknown): void {
   if (detail !== undefined) {
@@ -34,16 +34,9 @@ function diag(message: string, detail?: unknown): void {
   }
 }
 
-class TimeoutError extends Error {
-  constructor(label: string, ms: number) {
-    super(`${label} timed out after ${ms}ms`);
-    this.name = 'TimeoutError';
-  }
-}
-
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new TimeoutError(label, ms)), ms);
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
     promise.then(
       (value) => {
         clearTimeout(timer);
@@ -86,16 +79,23 @@ export async function checkForOtaUpdate(): Promise<void> {
       'checkForUpdateAsync',
     );
 
-    if (!check.isAvailable) {
+    // `isRollBackToEmbedded` is a server-issued directive to revert to the
+    // embedded bundle; it arrives with `isAvailable: false` and must still be
+    // fetched so it applies on the next cold start.
+    if (!check.isAvailable && !check.isRollBackToEmbedded) {
       diag('no update available');
       return;
     }
 
-    diag('update available — downloading in background');
+    diag(
+      check.isRollBackToEmbedded
+        ? 'roll back to embedded directive — applying in background'
+        : 'update available — downloading in background',
+    );
     const fetched = await Updates.fetchUpdateAsync();
 
-    if (fetched.isNew) {
-      diag('update downloaded; will apply on next cold start');
+    if (fetched.isNew || fetched.isRollBackToEmbedded) {
+      diag('update stored; will apply on next cold start');
     } else {
       diag('fetch completed with no new update to store');
     }

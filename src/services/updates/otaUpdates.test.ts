@@ -55,6 +55,16 @@ describe('checkForOtaUpdate', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it('fetches a server-issued roll back to embedded directive', async () => {
+    mockCheck.mockResolvedValue({ isAvailable: false, isRollBackToEmbedded: true });
+    mockFetch.mockResolvedValue({ isNew: false, isRollBackToEmbedded: true });
+
+    await checkForOtaUpdate();
+
+    expect(mockCheck).toHaveBeenCalledTimes(1);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
   it('never rejects when the check fails (offline / server error)', async () => {
     mockCheck.mockRejectedValue(new Error('network down'));
 
