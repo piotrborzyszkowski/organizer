@@ -9,6 +9,7 @@ import { useDataStore } from '../src/stores/useDataStore';
 import { useViewModePrefs } from '../src/stores/useViewModePrefs';
 import { useFirstRun } from '../src/stores/useFirstRun';
 import { useRemoteConfig } from '../src/stores/useRemoteConfig';
+import { checkForOtaUpdate } from '../src/services/updates/otaUpdates';
 import { colors } from '../src/theme/tokens';
 
 export default function RootLayout() {
@@ -25,6 +26,9 @@ export default function RootLayout() {
     hydrateFirstRun();
     // Non-blocking: applies cached values then refreshes in the background.
     initRemoteConfig();
+    // Fire-and-forget OTA update check. Never awaited, so startup is never
+    // coupled to the network; a downloaded update applies on the next cold start.
+    void checkForOtaUpdate();
   }, [refresh, hydrateViewMode, hydrateFirstRun, initRemoteConfig]);
 
   return (
