@@ -1,6 +1,7 @@
 {
   "version": 1,
   "values": {
-    "ItemAddingStartFromCamera": false
+    "ItemAddingStartFromCamera": false,
+    "OrganizerAccessorySuggestionsEnabled": false
   }
 }

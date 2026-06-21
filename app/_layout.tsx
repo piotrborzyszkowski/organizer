@@ -10,6 +10,7 @@ import { useViewModePrefs } from '../src/stores/useViewModePrefs';
 import { useFirstRun } from '../src/stores/useFirstRun';
 import { useRemoteConfig } from '../src/stores/useRemoteConfig';
 import { checkForOtaUpdate } from '../src/services/updates/otaUpdates';
+import { RecommendationTray } from '../src/ui/RecommendationTray';
 import { colors } from '../src/theme/tokens';
 
 export default function RootLayout() {
@@ -72,6 +73,8 @@ export default function RootLayout() {
           options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade' }}
         />
       </Stack>
+      {/* Global, dismissible CTA tray shown after a successful item add. */}
+      <RecommendationTray />
     </SafeAreaProvider>
     </GestureHandlerRootView>
   );

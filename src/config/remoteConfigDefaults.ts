@@ -15,6 +15,12 @@ export interface RemoteConfig {
    * Scaffolding flag only — no behavior is wired to it yet.
    */
   ItemAddingStartFromCamera: boolean;
+  /**
+   * When true, a successful item add fires a non-blocking accessory-suggestions
+   * fetch and may show the recommendation CTA tray. Off by default — the backend
+   * endpoint is itself feature-flagged (OrganizerAccessorySuggestionsEnabled).
+   */
+  OrganizerAccessorySuggestionsEnabled: boolean;
 }
 
 export type RemoteConfigKey = keyof RemoteConfig;
@@ -22,6 +28,7 @@ export type RemoteConfigKey = keyof RemoteConfig;
 /** Explicit, in-code defaults used when no remote/cached value is available. */
 export const REMOTE_CONFIG_DEFAULTS: Readonly<RemoteConfig> = Object.freeze({
   ItemAddingStartFromCamera: false,
+  OrganizerAccessorySuggestionsEnabled: false,
 });
 
 /**
@@ -32,6 +39,7 @@ export const REMOTE_CONFIG_DEFAULTS: Readonly<RemoteConfig> = Object.freeze({
  */
 const VALIDATORS: { [K in RemoteConfigKey]: (raw: unknown) => RemoteConfig[K] | undefined } = {
   ItemAddingStartFromCamera: (raw) => (typeof raw === 'boolean' ? raw : undefined),
+  OrganizerAccessorySuggestionsEnabled: (raw) => (typeof raw === 'boolean' ? raw : undefined),
 };
 
 /** Result of parsing a hosted payload: the merged config plus its version. */

@@ -15,6 +15,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { usePendingPhoto } from '../src/stores/pendingPhoto';
 import { useRemoteFlag } from '../src/stores/useRemoteConfig';
 import { recognize, type RecognitionOutcome } from '../src/services/recognition';
+import { useRecommendations } from '../src/stores/useRecommendations';
 import { createItem } from '../src/repositories/items';
 import { createPlacement } from '../src/repositories/placements';
 import { updatePlaceTimestamp } from '../src/repositories/places';
@@ -48,6 +49,12 @@ export default function NewItemScreen() {
   // recognition before revealing the form. Read once at mount so a late
   // remote-config refresh doesn't yank the user mid-flow.
   const startFromCameraFlag = useRemoteFlag('ItemAddingStartFromCamera');
+
+  // Optional progressive enhancement: after a successful add, fetch accessory
+  // suggestions and (on success) show the recommendation tray. Gated by a flag
+  // and fully non-blocking relative to item creation.
+  const recommendationsEnabled = useRemoteFlag('OrganizerAccessorySuggestionsEnabled');
+  const requestRecommendations = useRecommendations((s) => s.requestRecommendations);
   const [phase, setPhase] = useState<'capture' | 'recognizing' | 'form'>(
     startFromCameraFlag ? 'capture' : 'form',
   );
@@ -238,6 +245,18 @@ export default function NewItemScreen() {
       }
 
       await refresh();
+
+      // Fire-and-forget recommendation fetch. Deliberately not awaited: the add
+      // flow's success and navigation must never depend on it. On failure,
+      // timeout, or empty results the tray simply never appears.
+      if (recommendationsEnabled) {
+        void requestRecommendations(item.id, {
+          itemName: item.name,
+          category: finalCategoryName,
+          tags: recognizedTags.length > 0 ? recognizedTags : undefined,
+        });
+      }
+
       setPendingToast('Item saved');
       router.back();
     } finally {
