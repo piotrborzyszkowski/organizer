@@ -18,10 +18,15 @@ export const RECOMMENDATIONS_BASE_URL: string =
   'https://api.nobssoftware.eu';
 
 /**
- * Accessory-suggestions endpoint (backend task 869du0reu). Mirrors the
- * `/organizer/v1/...` namespace used by recognition.
+ * Accessory-suggestions endpoint, per the finalized contract (task 869du6yn6):
+ * `POST /v1/organizer/accessory-suggestions`.
+ *
+ * NOTE: the `v1/organizer` segment order here is intentional — it matches the
+ * finalized contract verbatim. It is *inverted* relative to the recognition
+ * endpoint (`/organizer/v1/recognition/recognize`); see docs/recommendations.md
+ * for the flagged follow-up to reconcile the two on the backend.
  */
-export const RECOMMENDATIONS_ENDPOINT = '/organizer/v1/accessory-suggestions';
+export const RECOMMENDATIONS_ENDPOINT = '/v1/organizer/accessory-suggestions';
 
 /**
  * Static app key baked into the binary at build time. Treated as a secret: it

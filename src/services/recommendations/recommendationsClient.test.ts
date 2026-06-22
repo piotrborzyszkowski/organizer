@@ -1,5 +1,9 @@
 import { fetchRecommendations, parseRecommendations } from './recommendationsClient';
 
+jest.mock('../recognition', () => ({
+  getDeviceId: jest.fn(async () => 'device-123'),
+}));
+
 function jsonResponse(status: number, body: unknown) {
   return { ok: status >= 200 && status < 300, status, json: async () => body } as unknown as Response;
 }
@@ -62,7 +66,7 @@ describe('fetchRecommendations', () => {
     expect(ctas).toEqual(okBody.items);
   });
 
-  it('posts itemName and optional metadata to the suggestions endpoint', async () => {
+  it('posts only supported v1 fields, with device + app headers, to the finalized endpoint', async () => {
     fetchMock.mockResolvedValue(jsonResponse(200, okBody));
     await fetchRecommendations({
       itemName: '  dewalt drill  ',
@@ -70,10 +74,11 @@ describe('fetchRecommendations', () => {
       tags: ['battery'],
     });
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe('https://api.nobssoftware.eu/organizer/v1/accessory-suggestions');
+    expect(url).toBe('https://api.nobssoftware.eu/v1/organizer/accessory-suggestions');
     expect(init.method).toBe('POST');
     expect(init.headers['Content-Type']).toBe('application/json');
     expect(init.headers).toHaveProperty('X-App-Key');
+    expect(init.headers['X-Device-Id']).toBe('device-123');
     expect(JSON.parse(init.body)).toEqual({
       itemName: 'dewalt drill',
       category: 'tools',
@@ -81,9 +86,29 @@ describe('fetchRecommendations', () => {
     });
   });
 
-  it('shows nothing (empty list) when the feature is disabled (non-2xx)', async () => {
+  it('does not send reserved locale/marketplace fields', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, okBody));
+    await fetchRecommendations({ itemName: 'drill' });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).not.toHaveProperty('locale');
+    expect(body).not.toHaveProperty('marketplace');
+  });
+
+  it('treats 403 feature_disabled as a clean no-op (no tray, no error)', async () => {
     fetchMock.mockResolvedValue(jsonResponse(403, { code: 'feature_disabled' }));
     expect(await fetchRecommendations({ itemName: 'drill' })).toEqual([]);
+  });
+
+  it('returns an empty list on 502 upstream_error', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(502, { code: 'upstream_error' }));
+    expect(await fetchRecommendations({ itemName: 'drill' })).toEqual([]);
+  });
+
+  it('returns an empty list on 400/401/429 failures', async () => {
+    for (const status of [400, 401, 429]) {
+      fetchMock.mockResolvedValue(jsonResponse(status, {}));
+      expect(await fetchRecommendations({ itemName: 'drill' })).toEqual([]);
+    }
   });
 
   it('returns an empty list on a server error', async () => {

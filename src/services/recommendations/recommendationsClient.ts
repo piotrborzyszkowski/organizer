@@ -13,6 +13,7 @@
  * - Bounded by a short time budget so it can never delay or block the UI.
  * - Never logs the app key or request body.
  */
+import { getDeviceId } from '../recognition';
 import {
   RECOMMENDATIONS_APP_KEY,
   RECOMMENDATIONS_BASE_URL,
@@ -103,12 +104,16 @@ export async function fetchRecommendations(
     else opts.signal.addEventListener('abort', onExternalAbort);
   }
 
+  // Only the supported v1 fields are sent. `locale`/`marketplace` are reserved
+  // by the finalized contract and intentionally omitted for now.
   const body = JSON.stringify({
     itemName,
     brand: input.brand?.trim() || undefined,
     category: input.category?.trim() || undefined,
     tags: input.tags && input.tags.length > 0 ? input.tags : undefined,
   });
+
+  const deviceId = await getDeviceId();
 
   const startedAt = Date.now();
   try {
@@ -119,13 +124,22 @@ export async function fetchRecommendations(
       headers: {
         'Content-Type': 'application/json',
         'X-App-Key': RECOMMENDATIONS_APP_KEY,
+        'X-Device-Id': deviceId,
       },
       body,
     });
     diag('response ←', { status: res.status, latencyMs: Date.now() - startedAt });
 
-    // Any non-2xx (including the typed feature-disabled response and 4xx/5xx)
-    // means "show nothing" — recommendations are never essential.
+    // 403 feature_disabled is *expected* availability gating, not a server
+    // fault: treat it as a clean no-op (show nothing), same as an empty result.
+    if (res.status === 403) {
+      diag('feature_disabled (403) — recommendations gated off');
+      return [];
+    }
+
+    // Any other non-2xx (400/401/429/502 upstream_error, etc.) is a
+    // non-blocking failure: recommendations are never essential, so show
+    // nothing rather than surfacing an error.
     if (!res.ok) return [];
 
     const json = (await res.json()) as unknown;

@@ -47,21 +47,34 @@ item saved ──► (flag on) requestRecommendations(itemId, { itemName, catego
 
 ## Endpoint contract
 
-The client talks to the backend accessory-suggestions endpoint
-(see backend task `869du0reu`). Base URL defaults to the organizer API host
-(`https://api.nobssoftware.eu`), overridable via
+The client talks to the backend accessory-suggestions endpoint, aligned with the
+**finalized contract** (task `869du6yn6`). Base URL defaults to the organizer API
+host (`https://api.nobssoftware.eu`), overridable via
 `app.json` → `extra.recommendations.baseUrl`.
 
 ```
-POST /organizer/v1/accessory-suggestions
+POST /v1/organizer/accessory-suggestions
 Content-Type: application/json
 X-App-Key: <organizer api key>
+X-Device-Id: <per-install device id>
 ```
+
+The endpoint is app-authenticated and requires `X-Device-Id` (the same
+per-install id used by recognition, via `getDeviceId()`).
+
+> ⚠️ **Flagged mismatch (follow-up).** The finalized contract path is
+> `/v1/organizer/accessory-suggestions`, which inverts the `v1`/`organizer`
+> segment order used by the existing recognition endpoint
+> (`/organizer/v1/recognition/recognize`). The client honors the finalized
+> contract verbatim (`RECOMMENDATIONS_ENDPOINT`); the backend should confirm the
+> deployed path and reconcile the two organizer routes so the namespace is
+> consistent.
 
 ### Request body
 
 Built from data already available in the add-item flow. `itemName` is required;
-everything else is optional and omitted when empty.
+`brand`/`category`/`tags` are optional and omitted when empty. `locale` and
+`marketplace` are **reserved** by the finalized contract and not sent yet.
 
 ```json
 {
@@ -95,13 +108,15 @@ everything else is optional and omitted when empty.
 | Server outcome                                   | Client behavior            |
 | ------------------------------------------------ | -------------------------- |
 | `200` with ≥1 valid CTA                           | Show tray with up to 3 CTAs |
-| `200` with `0` CTAs / empty array                 | Show nothing               |
-| Feature-disabled typed response (e.g. `403`/`409`)| Show nothing               |
-| `4xx` / `5xx`                                     | Show nothing               |
+| `200` with `0` CTAs / empty array (incl. cache degradation) | Show nothing      |
+| `403 feature_disabled` (expected availability gating) | Show nothing (clean no-op) |
+| `502 upstream_error`                              | Show nothing               |
+| `400` / `401` / `429` / other `4xx`/`5xx`         | Show nothing               |
 | Network error / timeout / malformed body          | Show nothing               |
 
 The client **never throws** and **never surfaces an error** for this fetch —
-every non-success path collapses to an empty list.
+every non-success path collapses to an empty list. `403 feature_disabled` is
+treated as *expected* gating, not a broken server state.
 
 ### Validation rules (client-side)
 
